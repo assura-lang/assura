@@ -31,6 +31,9 @@ updates:
       # Allow 0.4.x patches through. Closed #1533.
       - dependency-name: cvc5
         versions: [">=0.5"]
+      # notify 9.0.0 requires rustc 1.91. The MSRV job stays on 1.88.0.
+      - dependency-name: notify
+        versions: [">=9"]
     groups:
       # tonic, prost, and tonic-build must be upgraded together;
       # individual PRs always fail because of version coupling.
