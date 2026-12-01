@@ -586,6 +586,10 @@ jobs:
         working-directory: editors/vscode
         run: npm ci
 
+      - name: Check minimatch advisory pin
+        working-directory: editors/vscode
+        run: node scripts/minimatch-advisory.test.js
+
       - name: Compile TypeScript
         working-directory: editors/vscode
         run: npx tsc -p ./
