@@ -216,12 +216,7 @@ pub(crate) fn run_check_project(
                 let symbols = typed.resolved.symbols.symbols.len();
 
                 let warn_diags = typed_warnings_to_diags(&typed.warnings, &filename);
-                if output_mode == OutputMode::Human {
-                    for w in &warn_diags {
-                        eprintln!("  {}: {}", w.code, w.message);
-                    }
-                }
-                all_diags.extend(warn_diags);
+                all_diags.extend(warn_diags.iter().cloned());
 
                 // SMT verify (same as single-file check). Without this,
                 // `assura check <dir>` only resolved/type-checked and
@@ -311,7 +306,17 @@ pub(crate) fn run_check_project(
                         }
                         verify_summaries.push(r.to_json_value());
                     }
-                    suppress_a04008_for_verified_ensures(&mut all_diags, &results);
+                    super::report::suppress_a04008_for_file(&mut all_diags, &results, &filename);
+                }
+                if output_mode == OutputMode::Human {
+                    for w in &warn_diags {
+                        let kept = all_diags.iter().any(|d| {
+                            d.code == w.code && d.message == w.message && d.file == w.file
+                        });
+                        if kept {
+                            eprintln!("  {}: {}", w.code, w.message);
+                        }
+                    }
                 }
 
                 let status = if module_verify_errors > 0 {
