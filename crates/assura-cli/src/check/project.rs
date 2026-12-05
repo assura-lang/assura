@@ -51,6 +51,25 @@ pub(crate) fn project_report_path(
     }
 }
 
+/// Human lines for one verified clause in a directory check.
+///
+/// The first line stays `    {clause} ... verified`. Following lines are
+/// the vacuous, weak-spec, and mutation-cap notes from single-file output.
+pub(crate) fn format_project_verified_lines(
+    clause_desc: &str,
+    vacuous_reason: Option<&str>,
+    weak_spec: &[String],
+    mutation_dropped: u32,
+) -> Vec<String> {
+    let mut lines = vec![format!("    {clause_desc} ... verified")];
+    for note in
+        assura_smt::display::verified_clause_notes(vacuous_reason, weak_spec, mutation_dropped)
+    {
+        lines.push(format!("      {note}"));
+    }
+    lines
+}
+
 /// Human line for one project-mode counterexample.
 ///
 /// `filename` is the on-disk path. `model` is the raw solver text and is
@@ -234,10 +253,23 @@ pub(crate) fn run_check_project(
                     for r in &results {
                         let span = lookup_clause_span(r.clause_desc(), &decl_spans);
                         match r {
-                            assura_smt::VerificationResult::Verified { .. } => {
+                            assura_smt::VerificationResult::Verified {
+                                clause_desc,
+                                vacuous_reason,
+                                weak_spec,
+                                mutation_dropped,
+                                ..
+                            } => {
                                 if output_mode == OutputMode::Human && verbosity != Verbosity::Quiet
                                 {
-                                    eprintln!("    {} ... verified", r.clause_desc());
+                                    for line in format_project_verified_lines(
+                                        clause_desc,
+                                        vacuous_reason.as_deref(),
+                                        weak_spec,
+                                        *mutation_dropped,
+                                    ) {
+                                        eprintln!("{line}");
+                                    }
                                 }
                             }
                             assura_smt::VerificationResult::Counterexample {

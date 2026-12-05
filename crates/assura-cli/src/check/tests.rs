@@ -19,6 +19,32 @@ fn project_report_path_prefers_on_disk_source_path() {
 }
 
 #[test]
+fn project_verified_lines_include_vacuous_weak_spec_and_mutation_cap() {
+    let weak = vec!["+ -> -".to_string()];
+    let lines = super::project::format_project_verified_lines(
+        "Double::ensures",
+        Some("restates a requires"),
+        &weak,
+        3,
+    );
+    assert_eq!(
+        lines,
+        vec![
+            "    Double::ensures ... verified".to_string(),
+            "      (vacuous: restates a requires)".to_string(),
+            "      (weak spec: + -> -)".to_string(),
+            "      (mutation: 3 sites not checked, cap 8)".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn project_verified_lines_omit_notes_when_absent() {
+    let lines = super::project::format_project_verified_lines("Double::requires", None, &[], 0);
+    assert_eq!(lines, vec!["    Double::requires ... verified".to_string()]);
+}
+
+#[test]
 fn success_summary_distinguishes_vacuous_cases() {
     use super::report::success_summary_message;
 
