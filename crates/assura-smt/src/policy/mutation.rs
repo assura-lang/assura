@@ -43,11 +43,12 @@ pub(crate) enum MutantOutcome {
 pub(crate) fn enumerate_body_mutants(
     func: &IrFunction,
     type_ctx: &IrTypeContext<'_>,
+    blocks: &HashMap<usize, Vec<crate::ir::IrInstr>>,
 ) -> (Vec<BodyMutant>, u32) {
     let mut slot_tys = slot_type_map(func);
     let mut sites = Vec::new();
     for (index, instr) in func.body.iter().enumerate() {
-        sites.extend(edits_for(index, &instr.expr, &slot_tys, type_ctx));
+        sites.extend(edits_for(index, &instr.expr, &slot_tys, type_ctx, blocks));
         if instr.target != RESULT_SLOT {
             slot_tys.insert(instr.target, instr.ty.clone());
         }
@@ -108,6 +109,7 @@ fn edits_for(
     expr: &IrExprKind,
     slot_tys: &HashMap<usize, String>,
     type_ctx: &IrTypeContext<'_>,
+    blocks: &HashMap<usize, Vec<crate::ir::IrInstr>>,
 ) -> Vec<(usize, IrExprKind, String)> {
     match expr {
         IrExprKind::Arith { op, lhs, rhs } => {
@@ -161,8 +163,39 @@ fn edits_for(
             None => numeric_field_edits(instr_index, *slot, *index),
         },
         IrExprKind::Call { func, args } => call_arg_edit(instr_index, func, args),
+        IrExprKind::If {
+            cond,
+            then_block,
+            else_block,
+        } => branch_edit(instr_index, *cond, *then_block, *else_block, blocks),
         _ => Vec::new(),
     }
+}
+
+fn branch_edit(
+    instr_index: usize,
+    cond: usize,
+    then_block: usize,
+    else_block: usize,
+    blocks: &HashMap<usize, Vec<crate::ir::IrInstr>>,
+) -> Vec<(usize, IrExprKind, String)> {
+    if then_block == else_block
+        || !blocks.contains_key(&then_block)
+        || !blocks.contains_key(&else_block)
+    {
+        return Vec::new();
+    }
+    vec![(
+        instr_index,
+        IrExprKind::If {
+            cond,
+            then_block: else_block,
+            else_block: then_block,
+        },
+        format!(
+            "if ${cond} then #{then_block} else #{else_block} -> if ${cond} then #{else_block} else #{then_block}"
+        ),
+    )]
 }
 
 fn named_field_edits(
@@ -361,7 +394,9 @@ pub(crate) fn apply_warnings(
             continue;
         };
         let type_ctx = crate::ir_type_ctx::IrTypeContext::from_type_env(Some(&typed.type_env));
-        let (mutants, dropped) = enumerate_body_mutants(func, &type_ctx);
+        let empty_blocks = HashMap::new();
+        let blocks = loaded.block_map.get(&name).unwrap_or(&empty_blocks);
+        let (mutants, dropped) = enumerate_body_mutants(func, &type_ctx, blocks);
         if mutants.is_empty() && dropped == 0 {
             continue;
         }
@@ -446,7 +481,8 @@ fn stamp_ensures(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ir::{IrExprKind, IrFunction, IrInstr, IrLiteral, IrSlotDecl};
+    use crate::ir::{IrExprKind, IrFunction, IrInstr, IrLiteral, IrMatchPattern, IrSlotDecl};
+    use std::collections::HashMap;
 
     fn instr(target: usize, expr: IrExprKind) -> IrInstr {
         IrInstr {
@@ -485,8 +521,11 @@ mod tests {
     #[test]
     fn add_becomes_sub_and_original_is_unchanged() {
         let func = add_body();
-        let (mutants, dropped) =
-            enumerate_body_mutants(&func, &crate::ir_type_ctx::IrTypeContext::default());
+        let (mutants, dropped) = enumerate_body_mutants(
+            &func,
+            &crate::ir_type_ctx::IrTypeContext::default(),
+            &HashMap::new(),
+        );
         assert_eq!(dropped, 0);
         assert_eq!(mutants.len(), 1);
         assert_eq!(mutants[0].description, "+ -> -");
@@ -523,6 +562,7 @@ mod tests {
         let (mutants, dropped) = enumerate_body_mutants(
             &empty_fn(body),
             &crate::ir_type_ctx::IrTypeContext::default(),
+            &HashMap::new(),
         );
         assert_eq!(mutants.len(), 8);
         assert_eq!(dropped, 3);
@@ -531,8 +571,11 @@ mod tests {
     #[test]
     fn load_is_not_a_mutant() {
         let func = empty_fn(vec![instr(1, IrExprKind::Load(0))]);
-        let (mutants, dropped) =
-            enumerate_body_mutants(&func, &crate::ir_type_ctx::IrTypeContext::default());
+        let (mutants, dropped) = enumerate_body_mutants(
+            &func,
+            &crate::ir_type_ctx::IrTypeContext::default(),
+            &HashMap::new(),
+        );
         assert!(mutants.is_empty());
         assert_eq!(dropped, 0);
     }
@@ -543,8 +586,11 @@ mod tests {
             instr(1, IrExprKind::Const(IrLiteral::Int(0))),
             instr(2, IrExprKind::Const(IrLiteral::Bool(true))),
         ]);
-        let (mutants, _) =
-            enumerate_body_mutants(&func, &crate::ir_type_ctx::IrTypeContext::default());
+        let (mutants, _) = enumerate_body_mutants(
+            &func,
+            &crate::ir_type_ctx::IrTypeContext::default(),
+            &HashMap::new(),
+        );
         let descriptions: Vec<&str> = mutants.iter().map(|m| m.description.as_str()).collect();
         assert_eq!(descriptions, ["lit 0 -> 1", "lit true -> false"]);
     }
@@ -592,7 +638,7 @@ mod tests {
 
     fn with_ctx(func: &IrFunction, env: Option<&assura_types::TypeEnv>) -> (Vec<String>, u32) {
         let ctx = crate::ir_type_ctx::IrTypeContext::from_type_env(env);
-        let (mutants, dropped) = enumerate_body_mutants(func, &ctx);
+        let (mutants, dropped) = enumerate_body_mutants(func, &ctx, &HashMap::new());
         (
             mutants.into_iter().map(|m| m.description).collect(),
             dropped,
@@ -786,6 +832,129 @@ mod tests {
         assert_eq!(descriptions[7], "field $0 .2 -> .3");
         assert!(!descriptions.iter().any(|d| d.contains("call sub")));
         assert!(!descriptions.iter().any(|d| d.contains(".2 -> .1")));
+    }
+
+    fn if_expr(then_block: usize, else_block: usize) -> IrExprKind {
+        IrExprKind::If {
+            cond: 0,
+            then_block,
+            else_block,
+        }
+    }
+
+    fn blocks_of(ids: &[usize]) -> HashMap<usize, Vec<IrInstr>> {
+        ids.iter().map(|id| (*id, Vec::new())).collect()
+    }
+
+    #[test]
+    fn branch_swap_when_both_blocks_present() {
+        let func = empty_fn(vec![instr(1, if_expr(1, 2))]);
+        let original = func.clone();
+        let blocks = blocks_of(&[1, 2]);
+        let blocks_before = blocks.clone();
+        let ctx = crate::ir_type_ctx::IrTypeContext::default();
+        let (mutants, dropped) = enumerate_body_mutants(&func, &ctx, &blocks);
+        assert_eq!(dropped, 0);
+        assert_eq!(mutants.len(), 1);
+        assert_eq!(
+            mutants[0].description,
+            "if $0 then #1 else #2 -> if $0 then #2 else #1"
+        );
+        assert!(matches!(
+            mutants[0].function.body[0].expr,
+            IrExprKind::If {
+                cond: 0,
+                then_block: 2,
+                else_block: 1,
+            }
+        ));
+        assert_eq!(func, original);
+        assert_eq!(blocks, blocks_before);
+    }
+
+    #[test]
+    fn branch_swap_skipped_when_ids_equal_or_missing() {
+        let cases = [
+            (if_expr(1, 1), blocks_of(&[1])),
+            (if_expr(1, 2), blocks_of(&[1])),
+            (if_expr(1, 2), blocks_of(&[2])),
+            (if_expr(1, 2), HashMap::new()),
+        ];
+        for (expr, blocks) in cases {
+            let (descriptions, dropped) = {
+                let func = empty_fn(vec![instr(1, expr)]);
+                let ctx = crate::ir_type_ctx::IrTypeContext::default();
+                let (mutants, dropped) = enumerate_body_mutants(&func, &ctx, &blocks);
+                (
+                    mutants
+                        .into_iter()
+                        .map(|m| m.description)
+                        .collect::<Vec<_>>(),
+                    dropped,
+                )
+            };
+            assert!(descriptions.is_empty(), "{descriptions:?}");
+            assert_eq!(dropped, 0);
+        }
+    }
+
+    #[test]
+    fn match_and_loop_are_not_mutants() {
+        let blocks = blocks_of(&[1, 2]);
+        let func = empty_fn(vec![
+            instr(
+                1,
+                IrExprKind::Match {
+                    scrutinee: 0,
+                    arms: vec![(IrMatchPattern::Wildcard, 1)],
+                },
+            ),
+            instr(
+                2,
+                IrExprKind::Loop {
+                    body_block: 1,
+                    cond: 0,
+                },
+            ),
+        ]);
+        let ctx = crate::ir_type_ctx::IrTypeContext::default();
+        let (mutants, dropped) = enumerate_body_mutants(&func, &ctx, &blocks);
+        assert!(mutants.is_empty());
+        assert_eq!(dropped, 0);
+    }
+
+    #[test]
+    fn cap_counts_one_branch_swap_in_body_order() {
+        let mut body = Vec::new();
+        for i in 0..7 {
+            body.push(instr(
+                i,
+                IrExprKind::Arith {
+                    op: IrArithOp::Add,
+                    lhs: 0,
+                    rhs: 1,
+                },
+            ));
+        }
+        body.push(instr(7, if_expr(1, 2)));
+        body.push(instr(
+            8,
+            IrExprKind::Call {
+                func: "sub".into(),
+                args: vec![0, 1],
+            },
+        ));
+        let blocks = blocks_of(&[1, 2]);
+        let ctx = crate::ir_type_ctx::IrTypeContext::default();
+        let (mutants, dropped) = enumerate_body_mutants(&empty_fn(body), &ctx, &blocks);
+        let descriptions: Vec<String> = mutants.into_iter().map(|m| m.description).collect();
+        assert_eq!(descriptions.len(), 8);
+        assert_eq!(dropped, 1);
+        assert_eq!(
+            descriptions[7],
+            "if $0 then #1 else #2 -> if $0 then #2 else #1"
+        );
+        assert!(!descriptions.iter().any(|d| d.contains("call")));
     }
 
     #[cfg(feature = "z3-verify")]
@@ -1031,6 +1200,68 @@ module subhelper {
                 weak.iter().any(|d| d == "call sub ($0, $1) -> ($1, $0)"),
                 "loose call ensures should survive, got {results:?}"
             );
+        }
+
+        const PICK_IR: &str = r#"
+module pick {
+  fn #0 : ($0: Int) -> Int ! pure
+  {
+    $1 = if $0 then #1 else #2 : Int
+    $result = load $1 : Int
+  }
+  fn #1 : ($0: Int) -> Int ! pure
+  {
+    $result = const 1 : Int
+  }
+  fn #2 : ($0: Int) -> Int ! pure
+  {
+    $result = const 0 : Int
+  }
+}
+"#;
+
+        const BRANCH_DESC: &str = "if $0 then #1 else #2 -> if $0 then #2 else #1";
+
+        #[test]
+        fn tight_branch_kills_block_swap() {
+            let results = verify_ir(
+                "contract Pick {\n  input(x: Int)\n  output(result: Int)\n  requires { x >= 1 }\n  ensures { result == 1 }\n}\n",
+                PICK_IR,
+                "Pick",
+                None,
+            );
+            let weak = ensures_weak_spec(&results);
+            assert!(
+                !weak.iter().any(|d| d == BRANCH_DESC),
+                "tight branch ensures must kill the swap, got {results:?}"
+            );
+            assert!(
+                results.iter().any(|r| {
+                    matches!(r, VerificationResult::Verified { clause_desc, mutation_dropped, .. } if clause_desc.ends_with("::ensures") && *mutation_dropped == 0)
+                }),
+                "original branch ensures should verify, got {results:?}"
+            );
+        }
+
+        #[test]
+        fn loose_branch_survives_block_swap() {
+            let results = verify_ir(
+                "contract Pick {\n  input(x: Int)\n  output(result: Int)\n  requires { x >= 1 }\n  ensures { result >= 0 }\n}\n",
+                PICK_IR,
+                "Pick",
+                None,
+            );
+            let weak = ensures_weak_spec(&results);
+            assert!(
+                weak.iter().any(|d| d == BRANCH_DESC),
+                "loose branch ensures should survive, got {results:?}"
+            );
+            let json = results
+                .iter()
+                .find(|r| r.clause_desc().ends_with("::ensures"))
+                .expect("ensures row")
+                .to_json_value();
+            assert_eq!(json["status"], "verified");
         }
     }
 }
