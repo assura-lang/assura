@@ -41,15 +41,41 @@ pub(crate) enum MutantOutcome {
 ///
 /// `dropped` is how many eligible edits were past the cap. `func` is not
 /// modified.
+#[cfg(test)]
 pub(crate) fn enumerate_body_mutants(
     func: &IrFunction,
     type_ctx: &IrTypeContext<'_>,
     blocks: &HashMap<usize, Vec<crate::ir::IrInstr>>,
 ) -> (Vec<BodyMutant>, u32) {
+    let callees = HashMap::new();
+    enumerate_with_call_policy(
+        func,
+        type_ctx,
+        blocks,
+        &CallSwapPolicy {
+            order: BuiltinCallOrder::Z3,
+            callees: &callees,
+        },
+    )
+}
+
+fn enumerate_with_call_policy(
+    func: &IrFunction,
+    type_ctx: &IrTypeContext<'_>,
+    blocks: &HashMap<usize, Vec<crate::ir::IrInstr>>,
+    calls: &CallSwapPolicy<'_>,
+) -> (Vec<BodyMutant>, u32) {
     let mut slot_tys = slot_type_map(func);
     let mut sites = Vec::new();
     for (index, instr) in func.body.iter().enumerate() {
-        sites.extend(edits_for(index, &instr.expr, &slot_tys, type_ctx, blocks));
+        sites.extend(edits_for(
+            index,
+            &instr.expr,
+            &slot_tys,
+            type_ctx,
+            blocks,
+            calls,
+        ));
         if instr.target != RESULT_SLOT {
             slot_tys.insert(instr.target, instr.ty.clone());
         }
@@ -111,6 +137,7 @@ fn edits_for(
     slot_tys: &HashMap<usize, String>,
     type_ctx: &IrTypeContext<'_>,
     blocks: &HashMap<usize, Vec<crate::ir::IrInstr>>,
+    calls: &CallSwapPolicy<'_>,
 ) -> Vec<(usize, IrExprKind, String)> {
     match expr {
         IrExprKind::Arith { op, lhs, rhs } => {
@@ -163,7 +190,7 @@ fn edits_for(
             Some(name) => named_field_edits(instr_index, *slot, name, slot_tys, type_ctx),
             None => numeric_field_edits(instr_index, *slot, *index),
         },
-        IrExprKind::Call { func, args } => call_arg_edit(instr_index, func, args),
+        IrExprKind::Call { func, args } => call_arg_edit(instr_index, func, args, calls),
         IrExprKind::If {
             cond,
             then_block,
@@ -356,23 +383,73 @@ fn numeric_field_edits(
     out
 }
 
-/// `min`, `max`, and arity-3 `clamp` are commutative `ite`s on Z3, native
-/// CVC5, and the CVC5 shell. `concat` is not: the shell prints
-/// `(__concat a b)` with no commutativity axiom. `append` is not: Z3
-/// leaves it an uninterpreted function.
-fn leading_call_swap_is_noop(func: &str, arity: usize) -> bool {
-    matches!(
-        classify_known_builtin(func, arity),
-        Some(KnownBuiltin::Min | KnownBuiltin::Max | KnownBuiltin::Clamp)
-    )
+/// How a two-argument builtin call is encoded for the solver that decides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BuiltinCallOrder {
+    /// Z3 and portfolio. `concat` is integer addition. `append` stays a UF.
+    Z3,
+    /// Native CVC5. `concat` and `append` are length sums.
+    NativeCvc5,
+    /// CVC5 shell. Both print `(__concat a b)` with no commutativity axiom.
+    Shell,
+}
+
+struct CallSwapPolicy<'a> {
+    order: BuiltinCallOrder,
+    callees: &'a HashMap<String, IrFunction>,
+}
+
+fn call_policy_for<'a>(
+    options: &assura_config::VerifyOptions,
+    ir_map: &'a HashMap<String, IrFunction>,
+) -> CallSwapPolicy<'a> {
+    let order = match options.solver {
+        assura_config::SolverChoice::Cvc5 if cfg!(feature = "cvc5-verify") => {
+            BuiltinCallOrder::NativeCvc5
+        }
+        assura_config::SolverChoice::Cvc5 => BuiltinCallOrder::Shell,
+        assura_config::SolverChoice::Z3 | assura_config::SolverChoice::Portfolio => {
+            BuiltinCallOrder::Z3
+        }
+    };
+    CallSwapPolicy {
+        order,
+        callees: ir_map,
+    }
+}
+
+/// `min`, `max`, and arity-3 `clamp` are commutative on every solver.
+/// Builtin `concat` is integer addition on Z3 and a length sum on native
+/// CVC5. A callee body stored under the call name is inlined first, so
+/// that swap still changes the term.
+fn call_swap_is_noop(func: &str, arity: usize, policy: &CallSwapPolicy<'_>) -> bool {
+    if policy
+        .callees
+        .get(func)
+        .is_some_and(|body| body.params.len() == arity)
+    {
+        return false;
+    }
+    match classify_known_builtin(func, arity) {
+        Some(KnownBuiltin::Min | KnownBuiltin::Max | KnownBuiltin::Clamp) => true,
+        Some(KnownBuiltin::Concat) => {
+            matches!(
+                policy.order,
+                BuiltinCallOrder::Z3 | BuiltinCallOrder::NativeCvc5
+            )
+        }
+        Some(KnownBuiltin::Append) => policy.order == BuiltinCallOrder::NativeCvc5,
+        _ => false,
+    }
 }
 
 fn call_arg_edit(
     instr_index: usize,
     func: &str,
     args: &[usize],
+    policy: &CallSwapPolicy<'_>,
 ) -> Vec<(usize, IrExprKind, String)> {
-    if args.len() < 2 || args[0] == args[1] || leading_call_swap_is_noop(func, args.len()) {
+    if args.len() < 2 || args[0] == args[1] || call_swap_is_noop(func, args.len(), policy) {
         return Vec::new();
     }
     let mut swapped = args.to_vec();
@@ -488,7 +565,12 @@ pub(crate) fn apply_warnings(
         let type_ctx = crate::ir_type_ctx::IrTypeContext::from_type_env(Some(&typed.type_env));
         let empty_blocks = HashMap::new();
         let blocks = loaded.block_map.get(&name).unwrap_or(&empty_blocks);
-        let (mutants, dropped) = enumerate_body_mutants(func, &type_ctx, blocks);
+        let (mutants, dropped) = enumerate_with_call_policy(
+            func,
+            &type_ctx,
+            blocks,
+            &call_policy_for(options, &loaded.ir_map),
+        );
         if mutants.is_empty() && dropped == 0 {
             continue;
         }
@@ -927,7 +1009,7 @@ mod tests {
         for (func, swapped) in [
             ("min", false),
             ("max", false),
-            ("concat", true),
+            ("concat", false),
             ("append", true),
         ] {
             let (descriptions, dropped) = with_ctx(
@@ -951,6 +1033,80 @@ mod tests {
                 assert!(descriptions.is_empty(), "{func}: {descriptions:?}");
             }
         }
+    }
+
+    fn call_under(
+        order: BuiltinCallOrder,
+        callees: &HashMap<String, IrFunction>,
+        func: &str,
+    ) -> Vec<String> {
+        let body = empty_fn(vec![instr(
+            1,
+            IrExprKind::Call {
+                func: func.into(),
+                args: vec![0, 1],
+            },
+        )]);
+        let (mutants, dropped) = enumerate_with_call_policy(
+            &body,
+            &crate::ir_type_ctx::IrTypeContext::default(),
+            &HashMap::new(),
+            &CallSwapPolicy { order, callees },
+        );
+        assert_eq!(dropped, 0, "{func} {order:?}");
+        mutants.into_iter().map(|m| m.description).collect()
+    }
+
+    fn two_arg_callee(name: &str) -> HashMap<String, IrFunction> {
+        let mut map = HashMap::new();
+        map.insert(
+            name.to_string(),
+            IrFunction {
+                id: "#1".into(),
+                params: vec![
+                    IrSlotDecl {
+                        slot: 0,
+                        ty: "Int".into(),
+                    },
+                    IrSlotDecl {
+                        slot: 1,
+                        ty: "Int".into(),
+                    },
+                ],
+                return_type: "Int".into(),
+                effects: "pure".into(),
+                pre: None,
+                post: None,
+                body: vec![],
+            },
+        );
+        map
+    }
+
+    #[test]
+    fn concat_swap_follows_solver_encoding() {
+        let none = HashMap::new();
+        assert!(call_under(BuiltinCallOrder::Z3, &none, "concat").is_empty());
+        assert!(call_under(BuiltinCallOrder::NativeCvc5, &none, "concat").is_empty());
+        assert_eq!(
+            call_under(BuiltinCallOrder::Shell, &none, "concat"),
+            ["call concat ($0, $1) -> ($1, $0)"]
+        );
+        assert_eq!(
+            call_under(BuiltinCallOrder::Z3, &none, "append"),
+            ["call append ($0, $1) -> ($1, $0)"]
+        );
+        assert!(call_under(BuiltinCallOrder::NativeCvc5, &none, "append").is_empty());
+        assert_eq!(
+            call_under(BuiltinCallOrder::Shell, &none, "append"),
+            ["call append ($0, $1) -> ($1, $0)"]
+        );
+
+        let callees = two_arg_callee("concat");
+        assert_eq!(
+            call_under(BuiltinCallOrder::Z3, &callees, "concat"),
+            ["call concat ($0, $1) -> ($1, $0)"]
+        );
     }
 
     #[test]
