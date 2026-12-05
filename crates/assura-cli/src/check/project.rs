@@ -51,6 +51,13 @@ pub(crate) fn project_report_path(
     }
 }
 
+/// JSON gets the same dependency warnings the human path prints.
+pub(crate) fn attach_dep_warnings(report: &mut serde_json::Value, warnings: &[String]) {
+    if !warnings.is_empty() {
+        report["dependency_warnings"] = serde_json::json!(warnings);
+    }
+}
+
 /// Human line for one project-mode counterexample.
 ///
 /// `filename` is the on-disk path. `model` is the raw solver text and is
@@ -133,7 +140,7 @@ pub(crate) fn run_check_project(
                     })
                     .collect();
                 if output_mode == OutputMode::Json {
-                    let report = serde_json::json!({
+                    let mut report = serde_json::json!({
                         "project": project_root.display().to_string(),
                         "modules": 0,
                         "bindings": 0,
@@ -142,6 +149,7 @@ pub(crate) fn run_check_project(
                         "results": [],
                         "diagnostics": diags,
                     });
+                    attach_dep_warnings(&mut report, &dep_warnings);
                     println!(
                         "{}",
                         serde_json::to_string_pretty(&report).unwrap_or_default()
@@ -396,6 +404,7 @@ pub(crate) fn run_check_project(
             "results": module_results,
             "diagnostics": all_diags,
         });
+        attach_dep_warnings(&mut report, &dep_warnings);
         if showcase_only {
             report["showcase_only"] = serde_json::json!(true);
         }
