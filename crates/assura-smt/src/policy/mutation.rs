@@ -1,9 +1,15 @@
 //! One-operator mutants of an implementation [`IrFunction`] body.
 //!
 //! Used to notice an `ensures` that still verifies after the body changes.
-//! Heuristic IR and spec predicates are out of scope. See #1790 and #1791.
+//! Heuristic IR and spec predicates are out of scope. See #1790, #1791,
+//! #1793, and #1794.
 
+use std::collections::HashMap;
+
+use crate::havoc_assume::RESULT_SLOT;
 use crate::ir::{IrArithOp, IrCmpOp, IrExprKind, IrFunction, IrLiteral};
+use crate::ir_encode::slot_type_map;
+use crate::ir_type_ctx::{IrTypeContext, base_type_name};
 use crate::result::VerificationResult;
 
 /// Most mutants re-verified for one function. Further sites are counted
@@ -34,10 +40,17 @@ pub(crate) enum MutantOutcome {
 ///
 /// `dropped` is how many eligible edits were past the cap. `func` is not
 /// modified.
-pub(crate) fn enumerate_body_mutants(func: &IrFunction) -> (Vec<BodyMutant>, u32) {
+pub(crate) fn enumerate_body_mutants(
+    func: &IrFunction,
+    type_ctx: &IrTypeContext<'_>,
+) -> (Vec<BodyMutant>, u32) {
+    let mut slot_tys = slot_type_map(func);
     let mut sites = Vec::new();
     for (index, instr) in func.body.iter().enumerate() {
-        sites.extend(edits_for(index, &instr.expr));
+        sites.extend(edits_for(index, &instr.expr, &slot_tys, type_ctx));
+        if instr.target != RESULT_SLOT {
+            slot_tys.insert(instr.target, instr.ty.clone());
+        }
     }
     let dropped = sites.len().saturating_sub(MUTATION_CAP) as u32;
     let mutants = sites
@@ -90,12 +103,17 @@ pub(crate) fn classify_contract_ensures(
     MutantOutcome::Inconclusive
 }
 
-fn edits_for(index: usize, expr: &IrExprKind) -> Vec<(usize, IrExprKind, String)> {
+fn edits_for(
+    instr_index: usize,
+    expr: &IrExprKind,
+    slot_tys: &HashMap<usize, String>,
+    type_ctx: &IrTypeContext<'_>,
+) -> Vec<(usize, IrExprKind, String)> {
     match expr {
         IrExprKind::Arith { op, lhs, rhs } => {
             let next = swap_arith(*op);
             vec![(
-                index,
+                instr_index,
                 IrExprKind::Arith {
                     op: next,
                     lhs: *lhs,
@@ -107,7 +125,7 @@ fn edits_for(index: usize, expr: &IrExprKind) -> Vec<(usize, IrExprKind, String)
         IrExprKind::Cmp { op, lhs, rhs } => {
             let next = swap_cmp(*op);
             vec![(
-                index,
+                instr_index,
                 IrExprKind::Cmp {
                     op: next,
                     lhs: *lhs,
@@ -118,7 +136,13 @@ fn edits_for(index: usize, expr: &IrExprKind) -> Vec<(usize, IrExprKind, String)
         }
         IrExprKind::Const(IrLiteral::Int(v)) => int_replacements(*v)
             .into_iter()
-            .map(|(n, description)| (index, IrExprKind::Const(IrLiteral::Int(n)), description))
+            .map(|(n, description)| {
+                (
+                    instr_index,
+                    IrExprKind::Const(IrLiteral::Int(n)),
+                    description,
+                )
+            })
             .collect(),
         IrExprKind::Const(IrLiteral::Bool(b)) => {
             let description = if *b {
@@ -127,13 +151,129 @@ fn edits_for(index: usize, expr: &IrExprKind) -> Vec<(usize, IrExprKind, String)
                 "lit false -> true"
             };
             vec![(
-                index,
+                instr_index,
                 IrExprKind::Const(IrLiteral::Bool(!b)),
                 description.to_string(),
             )]
         }
+        IrExprKind::Field { slot, index, name } => match name {
+            Some(name) => named_field_edits(instr_index, *slot, name, slot_tys, type_ctx),
+            None => numeric_field_edits(instr_index, *slot, *index),
+        },
+        IrExprKind::Call { func, args } => call_arg_edit(instr_index, func, args),
         _ => Vec::new(),
     }
+}
+
+fn named_field_edits(
+    instr_index: usize,
+    slot: usize,
+    name: &str,
+    slot_tys: &HashMap<usize, String>,
+    type_ctx: &IrTypeContext<'_>,
+) -> Vec<(usize, IrExprKind, String)> {
+    let Some(slot_ty) = slot_tys.get(&slot) else {
+        return Vec::new();
+    };
+    let Some(fields) = type_ctx.field_names_for(base_type_name(slot_ty)) else {
+        return Vec::new();
+    };
+    let Some(pos) = fields.iter().position(|field| *field == name) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    if pos + 1 < fields.len() {
+        push_named_neighbor(&mut out, instr_index, slot, name, pos + 1, fields[pos + 1]);
+    }
+    if pos > 0 {
+        push_named_neighbor(&mut out, instr_index, slot, name, pos - 1, fields[pos - 1]);
+    }
+    out
+}
+
+fn push_named_neighbor(
+    out: &mut Vec<(usize, IrExprKind, String)>,
+    instr_index: usize,
+    slot: usize,
+    name: &str,
+    neighbor_index: usize,
+    neighbor: &str,
+) {
+    if neighbor == name {
+        return;
+    }
+    out.push((
+        instr_index,
+        IrExprKind::Field {
+            slot,
+            index: neighbor_index,
+            name: Some(neighbor.to_string()),
+        },
+        format!("field ${slot} .{name} -> .{neighbor}"),
+    ));
+}
+
+fn numeric_field_edits(
+    instr_index: usize,
+    slot: usize,
+    index: usize,
+) -> Vec<(usize, IrExprKind, String)> {
+    let mut out = Vec::new();
+    if let Some(next) = index.checked_add(1) {
+        out.push((
+            instr_index,
+            IrExprKind::Field {
+                slot,
+                index: next,
+                name: None,
+            },
+            format!("field ${slot} .{index} -> .{next}"),
+        ));
+    }
+    if index > 0 {
+        let prev = index - 1;
+        out.push((
+            instr_index,
+            IrExprKind::Field {
+                slot,
+                index: prev,
+                name: None,
+            },
+            format!("field ${slot} .{index} -> .{prev}"),
+        ));
+    }
+    out
+}
+
+fn call_arg_edit(
+    instr_index: usize,
+    func: &str,
+    args: &[usize],
+) -> Vec<(usize, IrExprKind, String)> {
+    if args.len() < 2 || args[0] == args[1] {
+        return Vec::new();
+    }
+    let mut swapped = args.to_vec();
+    swapped.swap(0, 1);
+    let before = format_slots(args);
+    let after = format_slots(&swapped);
+    vec![(
+        instr_index,
+        IrExprKind::Call {
+            func: func.to_string(),
+            args: swapped,
+        },
+        format!("call {func} {before} -> {after}"),
+    )]
+}
+
+fn format_slots(args: &[usize]) -> String {
+    let inner = args
+        .iter()
+        .map(|slot| format!("${slot}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("({inner})")
 }
 
 fn swap_arith(op: IrArithOp) -> IrArithOp {
@@ -220,7 +360,8 @@ pub(crate) fn apply_warnings(
         let Some(func) = loaded.ir_map.get(&name) else {
             continue;
         };
-        let (mutants, dropped) = enumerate_body_mutants(func);
+        let type_ctx = crate::ir_type_ctx::IrTypeContext::from_type_env(Some(&typed.type_env));
+        let (mutants, dropped) = enumerate_body_mutants(func, &type_ctx);
         if mutants.is_empty() && dropped == 0 {
             continue;
         }
@@ -344,7 +485,8 @@ mod tests {
     #[test]
     fn add_becomes_sub_and_original_is_unchanged() {
         let func = add_body();
-        let (mutants, dropped) = enumerate_body_mutants(&func);
+        let (mutants, dropped) =
+            enumerate_body_mutants(&func, &crate::ir_type_ctx::IrTypeContext::default());
         assert_eq!(dropped, 0);
         assert_eq!(mutants.len(), 1);
         assert_eq!(mutants[0].description, "+ -> -");
@@ -378,7 +520,10 @@ mod tests {
                 )
             })
             .collect();
-        let (mutants, dropped) = enumerate_body_mutants(&empty_fn(body));
+        let (mutants, dropped) = enumerate_body_mutants(
+            &empty_fn(body),
+            &crate::ir_type_ctx::IrTypeContext::default(),
+        );
         assert_eq!(mutants.len(), 8);
         assert_eq!(dropped, 3);
     }
@@ -386,7 +531,8 @@ mod tests {
     #[test]
     fn load_is_not_a_mutant() {
         let func = empty_fn(vec![instr(1, IrExprKind::Load(0))]);
-        let (mutants, dropped) = enumerate_body_mutants(&func);
+        let (mutants, dropped) =
+            enumerate_body_mutants(&func, &crate::ir_type_ctx::IrTypeContext::default());
         assert!(mutants.is_empty());
         assert_eq!(dropped, 0);
     }
@@ -397,7 +543,8 @@ mod tests {
             instr(1, IrExprKind::Const(IrLiteral::Int(0))),
             instr(2, IrExprKind::Const(IrLiteral::Bool(true))),
         ]);
-        let (mutants, _) = enumerate_body_mutants(&func);
+        let (mutants, _) =
+            enumerate_body_mutants(&func, &crate::ir_type_ctx::IrTypeContext::default());
         let descriptions: Vec<&str> = mutants.iter().map(|m| m.description.as_str()).collect();
         assert_eq!(descriptions, ["lit 0 -> 1", "lit true -> false"]);
     }
@@ -429,6 +576,216 @@ mod tests {
             classify_contract_ensures("Double", &[]),
             MutantOutcome::NoEnsures
         );
+    }
+
+    fn point_env() -> assura_types::TypeEnv {
+        let mut env = assura_types::TypeEnv::new();
+        env.struct_fields.insert(
+            "Point".into(),
+            vec![
+                ("x".into(), assura_types::Type::Int),
+                ("y".into(), assura_types::Type::Int),
+            ],
+        );
+        env
+    }
+
+    fn with_ctx(func: &IrFunction, env: Option<&assura_types::TypeEnv>) -> (Vec<String>, u32) {
+        let ctx = crate::ir_type_ctx::IrTypeContext::from_type_env(env);
+        let (mutants, dropped) = enumerate_body_mutants(func, &ctx);
+        (
+            mutants.into_iter().map(|m| m.description).collect(),
+            dropped,
+        )
+    }
+
+    fn point_body(expr: IrExprKind) -> IrFunction {
+        let mut func = empty_fn(vec![instr(1, expr)]);
+        func.params[0].ty = "Point".into();
+        func
+    }
+
+    #[test]
+    fn numeric_field_index_zero_swaps_forward_only() {
+        let func = point_body(IrExprKind::Field {
+            slot: 0,
+            index: 0,
+            name: None,
+        });
+        let original = func.clone();
+        let (descriptions, dropped) = with_ctx(&func, None);
+        assert_eq!(dropped, 0);
+        assert_eq!(descriptions, ["field $0 .0 -> .1"]);
+        assert_eq!(func, original);
+    }
+
+    #[test]
+    fn numeric_field_index_two_swaps_both_directions() {
+        let func = point_body(IrExprKind::Field {
+            slot: 0,
+            index: 2,
+            name: None,
+        });
+        let (descriptions, _) = with_ctx(&func, None);
+        assert_eq!(descriptions, ["field $0 .2 -> .3", "field $0 .2 -> .1"]);
+    }
+
+    #[test]
+    fn numeric_field_usize_max_has_no_forward_mutant() {
+        let func = point_body(IrExprKind::Field {
+            slot: 0,
+            index: usize::MAX,
+            name: None,
+        });
+        let (descriptions, _) = with_ctx(&func, None);
+        assert_eq!(
+            descriptions,
+            [format!("field $0 .{} -> .{}", usize::MAX, usize::MAX - 1)]
+        );
+    }
+
+    #[test]
+    fn named_point_fields_swap_to_the_sibling() {
+        let env = point_env();
+        let x = point_body(IrExprKind::Field {
+            slot: 0,
+            index: 0,
+            name: Some("x".into()),
+        });
+        let y = point_body(IrExprKind::Field {
+            slot: 0,
+            index: 0,
+            name: Some("y".into()),
+        });
+        assert_eq!(
+            with_ctx(&x, Some(&env)).0,
+            ["field $0 .x -> .y".to_string()]
+        );
+        assert_eq!(
+            with_ctx(&y, Some(&env)).0,
+            ["field $0 .y -> .x".to_string()]
+        );
+    }
+
+    #[test]
+    fn named_field_without_layout_is_not_a_mutant() {
+        let func = point_body(IrExprKind::Field {
+            slot: 0,
+            index: 0,
+            name: Some("x".into()),
+        });
+        let (descriptions, dropped) = with_ctx(&func, None);
+        assert!(descriptions.is_empty());
+        assert_eq!(dropped, 0);
+
+        let mut solo = assura_types::TypeEnv::new();
+        solo.struct_fields.insert(
+            "Solo".into(),
+            vec![("only".into(), assura_types::Type::Int)],
+        );
+        let mut func = point_body(IrExprKind::Field {
+            slot: 0,
+            index: 0,
+            name: Some("only".into()),
+        });
+        func.params[0].ty = "Solo".into();
+        let (descriptions, dropped) = with_ctx(&func, Some(&solo));
+        assert!(descriptions.is_empty(), "{descriptions:?}");
+        assert_eq!(dropped, 0);
+    }
+
+    #[test]
+    fn call_swaps_only_two_distinct_leading_slots() {
+        let none = [
+            IrExprKind::Call {
+                func: "f".into(),
+                args: vec![0],
+            },
+            IrExprKind::Call {
+                func: "f".into(),
+                args: vec![],
+            },
+            IrExprKind::Call {
+                func: "f".into(),
+                args: vec![0, 0],
+            },
+        ];
+        for expr in none {
+            let (descriptions, _) = with_ctx(&empty_fn(vec![instr(1, expr)]), None);
+            assert!(descriptions.is_empty(), "{descriptions:?}");
+        }
+        let (descriptions, _) = with_ctx(
+            &empty_fn(vec![instr(
+                1,
+                IrExprKind::Call {
+                    func: "sub".into(),
+                    args: vec![0, 1],
+                },
+            )]),
+            None,
+        );
+        assert_eq!(descriptions, ["call sub ($0, $1) -> ($1, $0)"]);
+        let (descriptions, _) = with_ctx(
+            &empty_fn(vec![instr(
+                1,
+                IrExprKind::Call {
+                    func: "clamp".into(),
+                    args: vec![0, 1, 2],
+                },
+            )]),
+            None,
+        );
+        assert_eq!(descriptions, ["call clamp ($0, $1, $2) -> ($1, $0, $2)"]);
+    }
+
+    #[test]
+    fn pred_and_construct_are_not_edited() {
+        let env = point_env();
+        let mut func = point_body(IrExprKind::Construct {
+            type_id: "Point".into(),
+            fields: vec![(0, 0)],
+        });
+        func.pre = Some(crate::ir::IrPred::True);
+        func.post = Some(crate::ir::IrPred::False);
+        let (descriptions, dropped) = with_ctx(&func, Some(&env));
+        assert!(descriptions.is_empty(), "{descriptions:?}");
+        assert_eq!(dropped, 0);
+    }
+
+    #[test]
+    fn cap_keeps_forward_field_and_drops_call() {
+        let mut body = Vec::new();
+        for i in 0..7 {
+            body.push(instr(
+                i,
+                IrExprKind::Arith {
+                    op: IrArithOp::Add,
+                    lhs: 0,
+                    rhs: 1,
+                },
+            ));
+        }
+        body.push(instr(
+            7,
+            IrExprKind::Field {
+                slot: 0,
+                index: 2,
+                name: None,
+            },
+        ));
+        body.push(instr(
+            8,
+            IrExprKind::Call {
+                func: "sub".into(),
+                args: vec![0, 1],
+            },
+        ));
+        let (descriptions, dropped) = with_ctx(&empty_fn(body), None);
+        assert_eq!(dropped, 2);
+        assert_eq!(descriptions.len(), 8);
+        assert_eq!(descriptions[7], "field $0 .2 -> .3");
+        assert!(!descriptions.iter().any(|d| d.contains("call sub")));
+        assert!(!descriptions.iter().any(|d| d.contains(".2 -> .1")));
     }
 
     #[cfg(feature = "z3-verify")]
@@ -545,6 +902,134 @@ module double {
             assert!(
                 ensures_weak_spec(&results).is_empty(),
                 "skip_mutation must not stamp, got {results:?}"
+            );
+        }
+
+        const FIELD_IR: &str = r#"
+module getx {
+  fn #0 : ($0: Point) -> Int ! pure
+  {
+    $1 = field $0 .x : Int
+    $result = load $1 : Int
+  }
+}
+"#;
+
+        const CALL_IR: &str = r#"
+module subc {
+  fn #0 : ($0: Int, $1: Int) -> Int ! pure
+  {
+    $2 = call sub ($0, $1) : Int
+    $result = load $2 : Int
+  }
+}
+"#;
+
+        const SUB_HELPER: &str = r#"
+module subhelper {
+  fn #0 : ($0: Int, $1: Int) -> Int ! pure
+  {
+    $2 = arith sub $0 $1 : Int
+    $result = load $2 : Int
+  }
+}
+"#;
+
+        fn verify_ir(
+            source: &str,
+            ir: &str,
+            name: &str,
+            callee: Option<(&str, &str)>,
+        ) -> Vec<VerificationResult> {
+            let typed = crate::test_util::typecheck_ok(source);
+            let mut loaded = crate::LoadedVerifyExtras::from_ir_text(ir, name).expect("ir parses");
+            if let Some((key, helper)) = callee {
+                let module = crate::ir::parse_ir_module(helper).expect("helper parses");
+                loaded
+                    .ir_map
+                    .insert(key.to_string(), module.functions[0].clone());
+            }
+            crate::Verifier::new(&typed)
+                .with_extras(&loaded)
+                .apply_options(assura_config::VerifyOptions::for_tests())
+                .verify()
+        }
+
+        #[test]
+        fn tight_field_kills_sibling_swap() {
+            let results = verify_ir(
+                "type Point {\n  x: Int\n  y: Int\n}\ncontract GetX {\n  input(p: Point)\n  output(result: Int)\n  ensures { result == p.x }\n}\n",
+                FIELD_IR,
+                "GetX",
+                None,
+            );
+            let weak = ensures_weak_spec(&results);
+            assert!(
+                !weak.iter().any(|d| d == "field $0 .x -> .y"),
+                "tight field ensures must kill the swap, got {results:?}"
+            );
+            assert!(
+                results.iter().any(|r| {
+                    matches!(r, VerificationResult::Verified { clause_desc, .. } if clause_desc.ends_with("::ensures"))
+                }),
+                "original field ensures should verify, got {results:?}"
+            );
+        }
+
+        #[test]
+        fn loose_field_survives_sibling_swap() {
+            let results = verify_ir(
+                "type Point {\n  x: Int\n  y: Int\n}\ncontract GetX {\n  input(p: Point)\n  output(result: Int)\n  requires { p.x >= 0 }\n  requires { p.y >= 0 }\n  ensures { result >= 0 }\n}\n",
+                FIELD_IR,
+                "GetX",
+                None,
+            );
+            let weak = ensures_weak_spec(&results);
+            assert!(
+                weak.iter().any(|d| d == "field $0 .x -> .y"),
+                "loose field ensures should survive, got {results:?}"
+            );
+            let json = results
+                .iter()
+                .find(|r| r.clause_desc().ends_with("::ensures"))
+                .expect("ensures row")
+                .to_json_value();
+            assert_eq!(json["status"], "verified");
+        }
+
+        #[test]
+        fn tight_call_kills_argument_swap() {
+            let results = verify_ir(
+                "contract SubC {\n  input(x: Int, y: Int)\n  output(result: Int)\n  ensures { result == x - y }\n}\n",
+                CALL_IR,
+                "SubC",
+                Some(("sub", SUB_HELPER)),
+            );
+            let weak = ensures_weak_spec(&results);
+            assert!(
+                !weak.iter().any(|d| d == "call sub ($0, $1) -> ($1, $0)"),
+                "tight call ensures must kill the swap, got {results:?}"
+            );
+            assert!(
+                results.iter().any(|r| {
+                    matches!(r, VerificationResult::Verified { clause_desc, .. } if clause_desc.ends_with("::ensures"))
+                }),
+                "original call ensures should verify, got {results:?}"
+            );
+        }
+
+        #[test]
+        fn loose_call_survives_argument_swap() {
+            let results = verify_ir(
+                "contract SubC {\n  input(x: Int, y: Int)\n  output(result: Int)\n  requires { x == y }\n  requires { x >= 0 }\n  ensures { result >= 0 }\n}\n",
+                CALL_IR,
+                "SubC",
+                Some(("sub", SUB_HELPER)),
+            );
+            let weak = ensures_weak_spec(&results);
+            assert!(
+                weak.iter().any(|d| d == "call sub ($0, $1) -> ($1, $0)"),
+                "loose call ensures should survive, got {results:?}"
             );
         }
     }
