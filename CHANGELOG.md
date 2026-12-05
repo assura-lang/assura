@@ -3,6 +3,27 @@
 All notable changes to Assura are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.9.0](https://github.com/assura-lang/assura/compare/v0.8.3...v0.9.0) (2026-12-05)
+
+
+### Features
+
+* **smt:** mutate IR field and call arguments ([#1795](https://github.com/assura-lang/assura/issues/1795)) ([1364895](https://github.com/assura-lang/assura/commit/13648953a520a04fe774bce37c418639331a95ee)), closes [#1793](https://github.com/assura-lang/assura/issues/1793) [#1794](https://github.com/assura-lang/assura/issues/1794)
+* **smt:** skip commutative IR call swaps ([#1797](https://github.com/assura-lang/assura/issues/1797)) ([4e409e9](https://github.com/assura-lang/assura/commit/4e409e97dce43f5bb6288986558c78e901f3b77f))
+* **smt:** swap IR if then and else blocks ([#1796](https://github.com/assura-lang/assura/issues/1796)) ([43d4ae1](https://github.com/assura-lang/assura/commit/43d4ae101e804ff4fcf4a551ec5e3b9088ba47cc))
+* **smt:** swap the first two IR match arms ([#1798](https://github.com/assura-lang/assura/issues/1798)) ([4b39460](https://github.com/assura-lang/assura/commit/4b39460d2d8354dd69982a3ace683a4649c598ba))
+* **smt:** warn when a mutated IR body still verifies ([#1792](https://github.com/assura-lang/assura/issues/1792)) ([787b087](https://github.com/assura-lang/assura/commit/787b0875e74ff4fa95c16a857a233cc6684e749b))
+
+
+### Bug Fixes
+
+* **check:** group feature clauses by contract and keep dep warnings in JSON ([#1803](https://github.com/assura-lang/assura/issues/1803)) ([8782787](https://github.com/assura-lang/assura/commit/87827875bae42cad9aa34929ed727442c35d49dd))
+* **check:** show weak specs on directory check and IR verify ([#1804](https://github.com/assura-lang/assura/issues/1804)) ([ffd7e35](https://github.com/assura-lang/assura/commit/ffd7e35262d56952c61e09329eee4e19642cbca7))
+* **cli:** point feature-clause diagnostics at the contract ([#1802](https://github.com/assura-lang/assura/issues/1802)) ([db78764](https://github.com/assura-lang/assura/commit/db78764602357c525875cbc208ffd9ea7f363c79))
+* **smt:** do not double-count a literal of -1 ([#1799](https://github.com/assura-lang/assura/issues/1799)) ([224d199](https://github.com/assura-lang/assura/commit/224d199ee46fae5ad4e90e78fd47cb0a851e2914))
+* **smt:** do not stamp a commutative concat swap ([#1805](https://github.com/assura-lang/assura/issues/1805)) ([dbebbae](https://github.com/assura-lang/assura/commit/dbebbaeccfc67442215a38dd836f40c630ac39ff))
+* **vscode:** pin minimatch 11.0.10 ([#1788](https://github.com/assura-lang/assura/issues/1788)) ([1408ddc](https://github.com/assura-lang/assura/commit/1408ddc99cc65e0387ee0537f1cf56d7a879cf8f))
+
 ## [0.8.3](https://github.com/assura-lang/assura/compare/v0.8.2...v0.8.3) (2026-11-23)
 
 
