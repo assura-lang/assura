@@ -6,9 +6,9 @@
 
 use std::collections::HashMap;
 
-use crate::encode_method_policy::{KnownBuiltin, classify_known_builtin};
+use crate::encode_method_policy::{KnownBuiltin, classify_known_builtin, pattern_hash_name};
 use crate::havoc_assume::RESULT_SLOT;
-use crate::ir::{IrArithOp, IrCmpOp, IrExprKind, IrFunction, IrLiteral};
+use crate::ir::{IrArithOp, IrCmpOp, IrExprKind, IrFunction, IrLiteral, IrMatchPattern};
 use crate::ir_encode::slot_type_map;
 use crate::ir_type_ctx::{IrTypeContext, base_type_name};
 use crate::result::VerificationResult;
@@ -169,6 +169,9 @@ fn edits_for(
             then_block,
             else_block,
         } => branch_edit(instr_index, *cond, *then_block, *else_block, blocks),
+        IrExprKind::Match { scrutinee, arms } => {
+            match_arm_edit(instr_index, *scrutinee, arms, blocks)
+        }
         _ => Vec::new(),
     }
 }
@@ -196,6 +199,80 @@ fn branch_edit(
         format!(
             "if ${cond} then #{then_block} else #{else_block} -> if ${cond} then #{else_block} else #{then_block}"
         ),
+    )]
+}
+
+/// Swapping these arms changes the shared match fold in `encode_ir_expr`.
+/// A wildcard replaces `result`. Equal patterns are first-match. Equal
+/// integer tags overlap (`false`/`true` are 0/1, a string is
+/// `pattern_hash_name`). Distinct strings are not hashed, so an FNV
+/// collision is a missed site.
+fn first_arms_swap_changes_term(a: &IrMatchPattern, b: &IrMatchPattern) -> bool {
+    if matches!(a, IrMatchPattern::Wildcard) || matches!(b, IrMatchPattern::Wildcard) || a == b {
+        return true;
+    }
+    if matches!((a, b), (IrMatchPattern::Str(_), IrMatchPattern::Str(_))) {
+        return false;
+    }
+    match (match_pattern_tag(a), match_pattern_tag(b)) {
+        (Some(left), Some(right)) => left == right,
+        _ => false,
+    }
+}
+
+fn match_pattern_tag(pat: &IrMatchPattern) -> Option<i64> {
+    match pat {
+        IrMatchPattern::Int(n) => Some(*n),
+        IrMatchPattern::Bool(true) => Some(1),
+        IrMatchPattern::Bool(false) => Some(0),
+        IrMatchPattern::Str(s) => Some(pattern_hash_name(s)),
+        IrMatchPattern::Wildcard => None,
+    }
+}
+
+fn render_match_pattern(pat: &IrMatchPattern) -> String {
+    match pat {
+        IrMatchPattern::Int(n) => n.to_string(),
+        IrMatchPattern::Bool(true) => "true".to_string(),
+        IrMatchPattern::Bool(false) => "false".to_string(),
+        IrMatchPattern::Str(s) => format!("\"{s}\""),
+        IrMatchPattern::Wildcard => "_".to_string(),
+    }
+}
+
+fn match_arm_edit(
+    instr_index: usize,
+    scrutinee: usize,
+    arms: &[(IrMatchPattern, usize)],
+    blocks: &HashMap<usize, Vec<crate::ir::IrInstr>>,
+) -> Vec<(usize, IrExprKind, String)> {
+    if arms.len() < 2 {
+        return Vec::new();
+    }
+    let (pat0, block0) = &arms[0];
+    let (pat1, block1) = &arms[1];
+    if block0 == block1 || !blocks.contains_key(block0) || !blocks.contains_key(block1) {
+        return Vec::new();
+    }
+    if !first_arms_swap_changes_term(pat0, pat1) {
+        return Vec::new();
+    }
+    let mut swapped = arms.to_vec();
+    swapped.swap(0, 1);
+    let description = format!(
+        "match ${scrutinee} {{ {} => #{block0}, {} => #{block1} }} -> match ${scrutinee} {{ {} => #{block1}, {} => #{block0} }}",
+        render_match_pattern(pat0),
+        render_match_pattern(pat1),
+        render_match_pattern(pat1),
+        render_match_pattern(pat0),
+    );
+    vec![(
+        instr_index,
+        IrExprKind::Match {
+            scrutinee,
+            arms: swapped,
+        },
+        description,
     )]
 }
 
@@ -967,6 +1044,224 @@ mod tests {
         assert_eq!(dropped, 0);
     }
 
+    const MATCH_WILDCARD_DESC: &str =
+        "match $0 { 1 => #1, _ => #2 } -> match $0 { _ => #2, 1 => #1 }";
+
+    fn match_on(arms: Vec<(IrMatchPattern, usize)>) -> IrExprKind {
+        IrExprKind::Match { scrutinee: 0, arms }
+    }
+
+    fn enumerate_one(
+        expr: IrExprKind,
+        blocks: &HashMap<usize, Vec<IrInstr>>,
+    ) -> (Vec<BodyMutant>, u32) {
+        let func = empty_fn(vec![instr(1, expr)]);
+        let ctx = crate::ir_type_ctx::IrTypeContext::default();
+        enumerate_body_mutants(&func, &ctx, blocks)
+    }
+
+    #[test]
+    fn match_swaps_wildcard_with_specific_arm() {
+        let func = empty_fn(vec![instr(
+            1,
+            match_on(vec![
+                (IrMatchPattern::Int(1), 1),
+                (IrMatchPattern::Wildcard, 2),
+                (IrMatchPattern::Int(2), 3),
+            ]),
+        )]);
+        let original = func.clone();
+        let blocks = blocks_of(&[1, 2, 3]);
+        let blocks_before = blocks.clone();
+        let ctx = crate::ir_type_ctx::IrTypeContext::default();
+        let (mutants, dropped) = enumerate_body_mutants(&func, &ctx, &blocks);
+        assert_eq!(dropped, 0);
+        assert_eq!(mutants.len(), 1);
+        assert_eq!(mutants[0].description, MATCH_WILDCARD_DESC);
+        assert!(matches!(
+            &mutants[0].function.body[0].expr,
+            IrExprKind::Match { scrutinee: 0, arms }
+                if arms.len() == 3
+                    && arms[0] == (IrMatchPattern::Wildcard, 2)
+                    && arms[1] == (IrMatchPattern::Int(1), 1)
+                    && arms[2] == (IrMatchPattern::Int(2), 3)
+        ));
+        assert_eq!(func, original);
+        assert_eq!(blocks, blocks_before);
+    }
+
+    #[test]
+    fn match_swap_skipped_when_ineligible() {
+        let wildcard_pair = vec![(IrMatchPattern::Int(1), 1), (IrMatchPattern::Wildcard, 2)];
+        let cases = [
+            (
+                match_on(vec![
+                    (IrMatchPattern::Int(1), 1),
+                    (IrMatchPattern::Wildcard, 1),
+                ]),
+                blocks_of(&[1]),
+            ),
+            (match_on(wildcard_pair.clone()), blocks_of(&[1])),
+            (match_on(wildcard_pair.clone()), blocks_of(&[2])),
+            (match_on(wildcard_pair), HashMap::new()),
+            (
+                match_on(vec![(IrMatchPattern::Wildcard, 1)]),
+                blocks_of(&[1, 2]),
+            ),
+            (
+                match_on(vec![(IrMatchPattern::Int(1), 1)]),
+                blocks_of(&[1, 2]),
+            ),
+            (
+                match_on(vec![
+                    (IrMatchPattern::Int(0), 1),
+                    (IrMatchPattern::Int(1), 2),
+                ]),
+                blocks_of(&[1, 2]),
+            ),
+        ];
+        for (expr, blocks) in cases {
+            let (mutants, dropped) = enumerate_one(expr, &blocks);
+            assert!(
+                mutants.is_empty(),
+                "{:?}",
+                mutants
+                    .iter()
+                    .map(|m| m.description.as_str())
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(dropped, 0);
+        }
+    }
+
+    #[test]
+    fn equal_match_patterns_are_one_site() {
+        let (mutants, dropped) = enumerate_one(
+            match_on(vec![
+                (IrMatchPattern::Int(1), 1),
+                (IrMatchPattern::Int(1), 2),
+            ]),
+            &blocks_of(&[1, 2]),
+        );
+        assert_eq!(dropped, 0);
+        assert_eq!(mutants.len(), 1);
+        assert_eq!(
+            mutants[0].description,
+            "match $0 { 1 => #1, 1 => #2 } -> match $0 { 1 => #2, 1 => #1 }"
+        );
+        assert!(matches!(
+            &mutants[0].function.body[0].expr,
+            IrExprKind::Match { scrutinee: 0, arms }
+                if arms.as_slice()
+                    == [
+                        (IrMatchPattern::Int(1), 2),
+                        (IrMatchPattern::Int(1), 1),
+                    ]
+        ));
+    }
+
+    #[test]
+    fn match_tag_overlap_follows_encode_ir_expr() {
+        let present = blocks_of(&[1, 2]);
+        let site = |arms: Vec<(IrMatchPattern, usize)>, description: &str| {
+            let (mutants, dropped) = enumerate_one(match_on(arms), &present);
+            assert_eq!(dropped, 0, "{description}");
+            assert_eq!(mutants.len(), 1, "{description}");
+            assert_eq!(mutants[0].description, description);
+        };
+        let skip = |arms: Vec<(IrMatchPattern, usize)>| {
+            let (mutants, dropped) = enumerate_one(match_on(arms), &present);
+            assert!(mutants.is_empty(), "{mutants:?}");
+            assert_eq!(dropped, 0);
+        };
+
+        site(
+            vec![
+                (IrMatchPattern::Bool(false), 1),
+                (IrMatchPattern::Int(0), 2),
+            ],
+            "match $0 { false => #1, 0 => #2 } -> match $0 { 0 => #2, false => #1 }",
+        );
+        site(
+            vec![(IrMatchPattern::Bool(true), 1), (IrMatchPattern::Int(1), 2)],
+            "match $0 { true => #1, 1 => #2 } -> match $0 { 1 => #2, true => #1 }",
+        );
+        skip(vec![
+            (IrMatchPattern::Bool(true), 1),
+            (IrMatchPattern::Int(0), 2),
+        ]);
+        skip(vec![
+            (IrMatchPattern::Bool(false), 1),
+            (IrMatchPattern::Int(1), 2),
+        ]);
+        skip(vec![
+            (IrMatchPattern::Bool(true), 1),
+            (IrMatchPattern::Bool(false), 2),
+        ]);
+
+        let tag = pattern_hash_name("arm");
+        assert_ne!(tag, 0);
+        assert_ne!(tag, 1);
+        skip(vec![
+            (IrMatchPattern::Str("arm".into()), 1),
+            (IrMatchPattern::Int(0), 2),
+        ]);
+        site(
+            vec![
+                (IrMatchPattern::Str("arm".into()), 1),
+                (IrMatchPattern::Int(tag), 2),
+            ],
+            &format!(
+                "match $0 {{ \"arm\" => #1, {tag} => #2 }} -> match $0 {{ {tag} => #2, \"arm\" => #1 }}"
+            ),
+        );
+        skip(vec![
+            (IrMatchPattern::Str("a".into()), 1),
+            (IrMatchPattern::Str("b".into()), 2),
+        ]);
+        site(
+            vec![(IrMatchPattern::Wildcard, 1), (IrMatchPattern::Int(1), 2)],
+            "match $0 { _ => #1, 1 => #2 } -> match $0 { 1 => #2, _ => #1 }",
+        );
+    }
+
+    #[test]
+    fn cap_counts_one_match_swap_in_body_order() {
+        let mut body = Vec::new();
+        for i in 0..7 {
+            body.push(instr(
+                i,
+                IrExprKind::Arith {
+                    op: IrArithOp::Add,
+                    lhs: 0,
+                    rhs: 1,
+                },
+            ));
+        }
+        body.push(instr(
+            7,
+            match_on(vec![
+                (IrMatchPattern::Int(1), 1),
+                (IrMatchPattern::Wildcard, 2),
+            ]),
+        ));
+        body.push(instr(
+            8,
+            IrExprKind::Call {
+                func: "sub".into(),
+                args: vec![0, 1],
+            },
+        ));
+        let blocks = blocks_of(&[1, 2]);
+        let ctx = crate::ir_type_ctx::IrTypeContext::default();
+        let (mutants, dropped) = enumerate_body_mutants(&empty_fn(body), &ctx, &blocks);
+        let descriptions: Vec<String> = mutants.into_iter().map(|m| m.description).collect();
+        assert_eq!(descriptions.len(), 8);
+        assert_eq!(dropped, 1);
+        assert_eq!(descriptions[7], MATCH_WILDCARD_DESC);
+        assert!(!descriptions.iter().any(|d| d.contains("call")));
+    }
+
     #[test]
     fn cap_counts_one_branch_swap_in_body_order() {
         let mut body = Vec::new();
@@ -1306,6 +1601,85 @@ module pick {
                 .expect("ensures row")
                 .to_json_value();
             assert_eq!(json["status"], "verified");
+        }
+
+        const MATCH_PICK_IR: &str = r#"
+module matchpick {
+  fn #0 : ($0: Int) -> Int ! pure
+  {
+    $1 = match $0 { 1 => #1, _ => #2 } : Int
+    $result = load $1 : Int
+  }
+  fn #1 : ($0: Int) -> Int ! pure
+  {
+    $result = const 1 : Int
+  }
+  fn #2 : ($0: Int) -> Int ! pure
+  {
+    $result = const 0 : Int
+  }
+}
+"#;
+
+        #[test]
+        fn tight_match_kills_wildcard_swap() {
+            let results = verify_ir(
+                "contract MatchPick {\n  input(x: Int)\n  output(result: Int)\n  requires { x == 1 }\n  ensures { result == 1 }\n}\n",
+                MATCH_PICK_IR,
+                "MatchPick",
+                None,
+            );
+            let weak = ensures_weak_spec(&results);
+            assert!(
+                weak.is_empty(),
+                "tight match ensures must kill the swap, got {results:?}"
+            );
+            assert!(
+                results.iter().any(|r| {
+                    matches!(
+                        r,
+                        VerificationResult::Verified {
+                            clause_desc,
+                            mutation_dropped,
+                            ..
+                        } if clause_desc.ends_with("::ensures") && *mutation_dropped == 0
+                    )
+                }),
+                "original match ensures should verify, got {results:?}"
+            );
+        }
+
+        #[test]
+        fn loose_match_survives_wildcard_swap() {
+            let results = verify_ir(
+                "contract MatchPick {\n  input(x: Int)\n  output(result: Int)\n  requires { x == 1 }\n  ensures { result >= 0 }\n}\n",
+                MATCH_PICK_IR,
+                "MatchPick",
+                None,
+            );
+            let weak = ensures_weak_spec(&results);
+            assert_eq!(weak, vec![MATCH_WILDCARD_DESC.to_string()]);
+            let json = results
+                .iter()
+                .find(|r| r.clause_desc().ends_with("::ensures"))
+                .expect("ensures row")
+                .to_json_value();
+            assert_eq!(json["status"], "verified");
+            let listed = json["weak_spec"].as_array().expect("weak_spec");
+            assert!(listed.iter().any(|v| v == MATCH_WILDCARD_DESC));
+            assert!(
+                results.iter().any(|r| {
+                    matches!(
+                        r,
+                        VerificationResult::Verified {
+                            clause_desc,
+                            mutation_dropped,
+                            ..
+                        } if clause_desc.ends_with("::ensures") && *mutation_dropped == 0
+                    )
+                }),
+                "loose match dropped count, got {results:?}"
+            );
         }
     }
 }
