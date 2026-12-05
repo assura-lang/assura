@@ -44,6 +44,31 @@ pub fn truncate_display_name(name: &str, max_chars: usize) -> String {
     }
 }
 
+/// Parenthetical notes after a verified clause.
+///
+/// Same text as single-file grouped output: vacuous, each weak-spec
+/// survivor, then the mutation cap when sites were not checked.
+pub fn verified_clause_notes(
+    vacuous_reason: Option<&str>,
+    weak_spec: &[String],
+    mutation_dropped: u32,
+) -> Vec<String> {
+    let mut notes = Vec::new();
+    if let Some(reason) = vacuous_reason {
+        notes.push(format!("(vacuous: {reason})"));
+    }
+    for desc in weak_spec {
+        notes.push(format!("(weak spec: {desc})"));
+    }
+    if mutation_dropped > 0 {
+        notes.push(format!(
+            "(mutation: {mutation_dropped} sites not checked, cap {})",
+            crate::policy::mutation::MUTATION_CAP
+        ));
+    }
+    notes
+}
+
 /// Write verification results grouped by contract/service/function name.
 ///
 /// The `indent` parameter controls the base indentation level. Each nested
@@ -103,18 +128,12 @@ pub fn write_grouped_verification_with_cores(
                     let kind = clause_desc.split("::").nth(1).unwrap_or(clause_desc);
                     let kind = truncate_display_name(kind, 32);
                     writeln!(w, "{indent}  {kind:<20} ... verified")?;
-                    if let Some(reason) = vacuous_reason {
-                        writeln!(w, "{indent}    (vacuous: {reason})")?;
-                    }
-                    for desc in weak_spec {
-                        writeln!(w, "{indent}    (weak spec: {desc})")?;
-                    }
-                    if *mutation_dropped > 0 {
-                        writeln!(
-                            w,
-                            "{indent}    (mutation: {mutation_dropped} sites not checked, cap {})",
-                            crate::policy::mutation::MUTATION_CAP
-                        )?;
+                    for note in verified_clause_notes(
+                        vacuous_reason.as_deref(),
+                        weak_spec,
+                        *mutation_dropped,
+                    ) {
+                        writeln!(w, "{indent}    {note}")?;
                     }
                     if show_cores
                         && let Some(core) = unsat_core

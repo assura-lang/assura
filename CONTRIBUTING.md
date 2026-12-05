@@ -169,16 +169,16 @@ skips those jobs and runs codegen-validation instead (step 3).
 cargo fmt --all -- --check
 # Language sources. One-line `requires { ... }` expands. A clause with
 # no braces, such as `decreases n`, stays on one line.
-cargo run --bin assura -- fmt --check examples
-cargo run --bin assura -- fmt --check demos
+cargo run --locked --bin assura -- fmt --check examples
+cargo run --locked --bin assura -- fmt --check demos
 cargo clippy --workspace --locked -- -D warnings
 cargo deny check
 bash scripts/guards.sh
 bash scripts/check-publish-plan.sh
 bash scripts/check-cargo-package.sh   # every publishable crate; see docs/CRATES-IO.md
-cargo clippy -p assura-smt --features cvc5-verify -- -D warnings
+cargo clippy -p assura-smt --features cvc5-verify --locked -- -D warnings
 cargo test --workspace --locked
-cargo check --no-default-features -p assura-smt
+cargo check -p assura-smt --no-default-features --locked
 rustup toolchain install 1.88.0
 cargo +1.88.0 check --locked
 ```

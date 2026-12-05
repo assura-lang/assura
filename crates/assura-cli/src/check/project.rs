@@ -234,10 +234,10 @@ pub(crate) fn run_check_project(
                     for r in &results {
                         let span = lookup_clause_span(r.clause_desc(), &decl_spans);
                         match r {
-                            assura_smt::VerificationResult::Verified { .. } => {
+                            assura_smt::VerificationResult::Verified { clause_desc, .. } => {
                                 if output_mode == OutputMode::Human && verbosity != Verbosity::Quiet
                                 {
-                                    eprintln!("    {} ... verified", r.clause_desc());
+                                    eprintln!("    {clause_desc} ... verified");
                                 }
                             }
                             assura_smt::VerificationResult::Counterexample {

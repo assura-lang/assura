@@ -447,7 +447,10 @@ fn int_replacements(v: i64) -> Vec<(i64, String)> {
         return out;
     }
     out.push((0, format!("lit {v} -> 0")));
-    if let Some(plus) = v.checked_add(1) {
+    // -1 + 1 is 0, already queued. A second copy spends a cap slot.
+    if let Some(plus) = v.checked_add(1)
+        && plus != 0
+    {
         out.push((plus, format!("lit {v} -> {plus}")));
     }
     if v >= 2 {
@@ -635,6 +638,32 @@ mod tests {
     }
 
     #[test]
+    fn cmp_eq_becomes_ne() {
+        let func = empty_fn(vec![instr(
+            1,
+            IrExprKind::Cmp {
+                op: IrCmpOp::Eq,
+                lhs: 0,
+                rhs: 1,
+            },
+        )]);
+        let (mutants, _) = enumerate_body_mutants(
+            &func,
+            &crate::ir_type_ctx::IrTypeContext::default(),
+            &HashMap::new(),
+        );
+        assert_eq!(mutants.len(), 1);
+        assert_eq!(mutants[0].description, "== -> !=");
+        assert!(matches!(
+            mutants[0].function.body[0].expr,
+            IrExprKind::Cmp {
+                op: IrCmpOp::Ne,
+                ..
+            }
+        ));
+    }
+
+    #[test]
     fn cap_drops_sites_past_eight() {
         let body = (0..11)
             .map(|i| {
@@ -682,6 +711,25 @@ mod tests {
         );
         let descriptions: Vec<&str> = mutants.iter().map(|m| m.description.as_str()).collect();
         assert_eq!(descriptions, ["lit 0 -> 1", "lit true -> false"]);
+    }
+
+    #[test]
+    fn int_two_literal_replacements() {
+        let func = empty_fn(vec![instr(1, IrExprKind::Const(IrLiteral::Int(2)))]);
+        let (descriptions, _) = with_ctx(&func, None);
+        assert_eq!(descriptions, ["lit 2 -> 0", "lit 2 -> 3", "lit 2 -> 1"]);
+    }
+
+    #[test]
+    fn int_minus_one_is_one_replacement() {
+        let (mutants, _) = enumerate_one(IrExprKind::Const(IrLiteral::Int(-1)), &HashMap::new());
+        assert_eq!(mutants.len(), 1);
+        assert_eq!(mutants[0].description, "lit -1 -> 0");
+        let (descriptions, _) = with_ctx(
+            &empty_fn(vec![instr(1, IrExprKind::Const(IrLiteral::Int(-2)))]),
+            None,
+        );
+        assert_eq!(descriptions, ["lit -2 -> 0", "lit -2 -> -1"]);
     }
 
     #[test]
