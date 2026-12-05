@@ -21,10 +21,17 @@ use crate::VerificationResult;
 
 /// Extract the contract/service/function name prefix from a clause description.
 ///
-/// Clause descriptions have the form `"ContractName::clause_kind"` or
-/// `"ServiceName.OpName::clause_kind"`.
+/// Clause descriptions have the form `"ContractName::clause_kind"`,
+/// `"ServiceName.OpName::clause_kind"`, or `"ContractName: feature"`.
 pub fn clause_owner(clause_desc: &str) -> &str {
-    clause_desc.split("::").next().unwrap_or(clause_desc)
+    let name = if let Some((name, _)) = clause_desc.split_once("::") {
+        name
+    } else if let Some((name, _)) = clause_desc.split_once(':') {
+        name
+    } else {
+        clause_desc
+    };
+    name.trim()
 }
 
 /// Truncate a display name for terminal/JSON safety (hostile or generated ids).
@@ -571,6 +578,14 @@ pub fn dispatch_decrease_checks(typed: &TypedFile) -> Vec<VerificationResult> {
 mod tests {
     use super::*;
     use crate::CounterexampleModel;
+
+    #[test]
+    fn clause_owner_reads_single_colon_feature_names() {
+        assert_eq!(clause_owner("Foo::ensures"), "Foo");
+        assert_eq!(clause_owner("Pay.charge::ensures"), "Pay.charge");
+        assert_eq!(clause_owner("Foo: monotonic"), "Foo");
+        assert_eq!(clause_owner("Foo: monotonic (body)"), "Foo");
+    }
 
     #[test]
     fn duplicate_result_keeps_the_later_binding() {

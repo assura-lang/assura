@@ -225,6 +225,22 @@ fn project_a04008_suppressed_after_verified_ensures() {
 }
 
 #[test]
+fn project_json_includes_dependency_warnings() {
+    let mut report = serde_json::json!({"success": true});
+    super::project::attach_dep_warnings(&mut report, &[]);
+    assert!(report.get("dependency_warnings").is_none());
+    super::project::attach_dep_warnings(
+        &mut report,
+        &["dependency 'x': path 'missing' does not exist or is not a directory".into()],
+    );
+    assert_eq!(
+        report["dependency_warnings"][0],
+        "dependency 'x': path 'missing' does not exist or is not a directory"
+    );
+    assert_eq!(report["success"], true);
+}
+
+#[test]
 fn lookup_clause_span_reads_single_colon_feature_names() {
     let mut spans = std::collections::HashMap::new();
     spans.insert("Foo".to_string(), 4..8);
