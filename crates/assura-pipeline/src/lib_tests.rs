@@ -1478,6 +1478,31 @@ fn ir_verify_result_all_verified() {
     assert_eq!(ir_result.summary.verified, 2);
     assert_eq!(ir_result.summary.total, 2);
     assert!(ir_result.progress.contains("100%"));
+    let empty = serde_json::to_value(&ir_result.clauses[0]).unwrap();
+    assert!(empty.get("weak_spec").is_none(), "{empty}");
+    assert!(empty.get("mutation_dropped").is_none(), "{empty}");
+}
+
+#[test]
+fn ir_clause_copies_weak_spec_without_naming_the_field() {
+    use assura_smt::VerificationResult;
+
+    let loose = VerificationResult::Verified {
+        clause_desc: "Double::ensures".into(),
+        unsat_core: None,
+        vacuous_reason: Some("holds without requires".into()),
+        weak_spec: vec!["+ -> -".into()],
+        mutation_dropped: 2,
+    };
+    let summary = IrVerifyResult::from_results(vec![loose]);
+    let clause = &summary.clauses[0];
+    assert_eq!(clause.status, "verified");
+    assert_eq!(clause.weak_spec, vec!["+ -> -".to_string()]);
+    assert_eq!(clause.mutation_dropped, 2);
+    let json = serde_json::to_value(clause).unwrap();
+    assert_eq!(json["status"], "verified");
+    assert_eq!(json["weak_spec"][0], "+ -> -");
+    assert_eq!(json["mutation_dropped"], 2);
 }
 
 #[test]

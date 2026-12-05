@@ -225,6 +225,27 @@ fn project_a04008_suppressed_after_verified_ensures() {
 }
 
 #[test]
+fn directory_verified_notes_match_single_file_wording() {
+    use assura_smt::VerificationResult;
+
+    let result = VerificationResult::Verified {
+        clause_desc: "Double::ensures".into(),
+        unsat_core: None,
+        vacuous_reason: Some("holds without requires".into()),
+        weak_spec: vec!["+ -> -".into()],
+        mutation_dropped: 3,
+    };
+    let from_json = super::project::verified_notes_from_smt_json(&result.to_json_value());
+    let direct = assura_smt::display::verified_clause_notes(
+        Some("holds without requires"),
+        &["+ -> -".to_string()],
+        3,
+    );
+    assert_eq!(from_json, direct);
+    assert!(from_json.iter().any(|n| n == "(weak spec: + -> -)"));
+}
+
+#[test]
 fn project_json_includes_dependency_warnings() {
     let mut report = serde_json::json!({"success": true});
     super::project::attach_dep_warnings(&mut report, &[]);

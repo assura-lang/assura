@@ -1554,6 +1554,43 @@ contract Bar {
     }
 
     #[test]
+    fn tool_ir_verify_loose_ensures_names_surviving_edit() {
+        let server = AssuraMcpServer::new();
+        let params = IrVerifyParams {
+            source: Some(
+                "contract Double {\n  input(x: Int)\n  output(result: Int)\n  requires { x >= 0 }\n  ensures { result >= 0 }\n}\n"
+                    .into(),
+            ),
+            file: None,
+            ir: Some(
+                "module double {\n  fn #0 : ($0: Int) -> Int ! pure\n  {\n    $1 = load $0 : Int\n    $2 = arith add $0 $1 : Int\n    $result = load $2 : Int\n  }\n}\n"
+                    .into(),
+            ),
+            ir_file: None,
+            decl: None,
+        };
+        let result = server.assura_ir_verify(Parameters(params));
+        let v: serde_json::Value = serde_json::from_str(&result)
+            .unwrap_or_else(|e| panic!("loose IR must be JSON: {e}\n{result}"));
+        if let Some(success) = v.get("success") {
+            assert_eq!(success, true, "{v}");
+        }
+        let clauses = v["clauses"].as_array().expect("clauses array");
+        let ensures = clauses
+            .iter()
+            .find(|c| c["name"].as_str().is_some_and(|n| n.ends_with("::ensures")))
+            .unwrap_or_else(|| panic!("expected an ensures clause: {v}"));
+        assert_eq!(ensures["status"], "verified", "{v}");
+        let weak = ensures["weak_spec"]
+            .as_array()
+            .unwrap_or_else(|| panic!("expected weak_spec on the ensures clause: {v}"));
+        assert!(
+            weak.iter().any(|d| d == "+ -> -"),
+            "weak_spec must name the surviving edit, got {v}"
+        );
+    }
+
+    #[test]
     fn tool_ir_verify_decl_selects_second_contract() {
         let server = AssuraMcpServer::new();
         let source = "\

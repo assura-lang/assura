@@ -51,6 +51,31 @@ pub(crate) fn project_report_path(
     }
 }
 
+/// Vacuous, weak-spec, and mutation-cap lines for one verified clause.
+///
+/// The strings match `assura_smt::display::verified_clause_notes`. The
+/// values come from `to_json_value` so this crate still packages against
+/// crates.io `assura-smt` 0.8.3, which has no `weak_spec` field.
+pub(crate) fn verified_notes_from_smt_json(value: &serde_json::Value) -> Vec<String> {
+    let mut notes = Vec::new();
+    if let Some(reason) = value.get("vacuous_reason").and_then(|v| v.as_str()) {
+        notes.push(format!("(vacuous: {reason})"));
+    }
+    if let Some(items) = value.get("weak_spec").and_then(|v| v.as_array()) {
+        for item in items {
+            if let Some(desc) = item.as_str() {
+                notes.push(format!("(weak spec: {desc})"));
+            }
+        }
+    }
+    if let Some(dropped) = value.get("mutation_dropped").and_then(|v| v.as_u64())
+        && dropped > 0
+    {
+        notes.push(format!("(mutation: {dropped} sites not checked, cap 8)"));
+    }
+    notes
+}
+
 /// JSON gets the same dependency warnings the human path prints.
 pub(crate) fn attach_dep_warnings(report: &mut serde_json::Value, warnings: &[String]) {
     if !warnings.is_empty() {
@@ -241,6 +266,9 @@ pub(crate) fn run_check_project(
                                 if output_mode == OutputMode::Human && verbosity != Verbosity::Quiet
                                 {
                                     eprintln!("    {clause_desc} ... verified");
+                                    for note in verified_notes_from_smt_json(&r.to_json_value()) {
+                                        eprintln!("      {note}");
+                                    }
                                 }
                             }
                             assura_smt::VerificationResult::Counterexample {
