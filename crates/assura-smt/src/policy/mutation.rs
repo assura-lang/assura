@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use crate::encode_method_policy::{KnownBuiltin, classify_known_builtin};
 use crate::havoc_assume::RESULT_SLOT;
 use crate::ir::{IrArithOp, IrCmpOp, IrExprKind, IrFunction, IrLiteral};
 use crate::ir_encode::slot_type_map;
@@ -278,12 +279,23 @@ fn numeric_field_edits(
     out
 }
 
+/// `min`, `max`, and arity-3 `clamp` are commutative `ite`s on Z3, native
+/// CVC5, and the CVC5 shell. `concat` is not: the shell prints
+/// `(__concat a b)` with no commutativity axiom. `append` is not: Z3
+/// leaves it an uninterpreted function.
+fn leading_call_swap_is_noop(func: &str, arity: usize) -> bool {
+    matches!(
+        classify_known_builtin(func, arity),
+        Some(KnownBuiltin::Min | KnownBuiltin::Max | KnownBuiltin::Clamp)
+    )
+}
+
 fn call_arg_edit(
     instr_index: usize,
     func: &str,
     args: &[usize],
 ) -> Vec<(usize, IrExprKind, String)> {
-    if args.len() < 2 || args[0] == args[1] {
+    if args.len() < 2 || args[0] == args[1] || leading_call_swap_is_noop(func, args.len()) {
         return Vec::new();
     }
     let mut swapped = args.to_vec();
@@ -771,7 +783,7 @@ mod tests {
             None,
         );
         assert_eq!(descriptions, ["call sub ($0, $1) -> ($1, $0)"]);
-        let (descriptions, _) = with_ctx(
+        let (descriptions, dropped) = with_ctx(
             &empty_fn(vec![instr(
                 1,
                 IrExprKind::Call {
@@ -781,7 +793,39 @@ mod tests {
             )]),
             None,
         );
-        assert_eq!(descriptions, ["call clamp ($0, $1, $2) -> ($1, $0, $2)"]);
+        assert!(descriptions.is_empty(), "{descriptions:?}");
+        assert_eq!(dropped, 0);
+    }
+
+    #[test]
+    fn builtin_call_swap_eligibility() {
+        for (func, swapped) in [
+            ("min", false),
+            ("max", false),
+            ("concat", true),
+            ("append", true),
+        ] {
+            let (descriptions, dropped) = with_ctx(
+                &empty_fn(vec![instr(
+                    1,
+                    IrExprKind::Call {
+                        func: func.into(),
+                        args: vec![0, 1],
+                    },
+                )]),
+                None,
+            );
+            assert_eq!(dropped, 0, "{func}");
+            if swapped {
+                assert_eq!(
+                    descriptions,
+                    [format!("call {func} ($0, $1) -> ($1, $0)")],
+                    "{func}"
+                );
+            } else {
+                assert!(descriptions.is_empty(), "{func}: {descriptions:?}");
+            }
+        }
     }
 
     #[test]
