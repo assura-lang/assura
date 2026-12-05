@@ -40,6 +40,8 @@ pub struct Verifier<'a> {
     cache: Option<&'a VerificationCache>,
     parallel: bool,
     include_decrease_checks: bool,
+    /// Mutant re-entry. When set, `verify` does not enumerate further mutants.
+    skip_mutation: bool,
 }
 
 impl<'a> Verifier<'a> {
@@ -53,7 +55,15 @@ impl<'a> Verifier<'a> {
             cache: None,
             parallel: false,
             include_decrease_checks: false,
+            skip_mutation: false,
         }
+    }
+
+    /// Do not mutate IR bodies on this call. Mutant re-verify sets this so
+    /// the pass cannot nest.
+    pub fn skip_mutation(mut self) -> Self {
+        self.skip_mutation = true;
+        self
     }
 
     /// Set the source file path (auto-loads IR sidecars).
@@ -182,6 +192,13 @@ impl<'a> Verifier<'a> {
                 self.options.timeout_ms,
                 || crate::display::dispatch_decrease_checks(self.typed),
             ));
+        }
+
+        if !self.skip_mutation
+            && let Some(loaded) = effective_loaded
+        {
+            results =
+                crate::policy::mutation::apply_warnings(self.typed, &self.options, loaded, results);
         }
 
         results
@@ -923,7 +940,9 @@ mod tests {
                 clause_desc,
                 unsat_core: None,
                 vacuous_reason: None,
-            } if clause_desc == "SafeDiv::ensures"
+                weak_spec,
+                mutation_dropped: 0,
+            } if clause_desc == "SafeDiv::ensures" && weak_spec.is_empty()
         ));
     }
 

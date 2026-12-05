@@ -97,12 +97,24 @@ pub fn write_grouped_verification_with_cores(
                     clause_desc,
                     unsat_core,
                     vacuous_reason,
+                    weak_spec,
+                    mutation_dropped,
                 } => {
                     let kind = clause_desc.split("::").nth(1).unwrap_or(clause_desc);
                     let kind = truncate_display_name(kind, 32);
                     writeln!(w, "{indent}  {kind:<20} ... verified")?;
                     if let Some(reason) = vacuous_reason {
                         writeln!(w, "{indent}    (vacuous: {reason})")?;
+                    }
+                    for desc in weak_spec {
+                        writeln!(w, "{indent}    (weak spec: {desc})")?;
+                    }
+                    if *mutation_dropped > 0 {
+                        writeln!(
+                            w,
+                            "{indent}    (mutation: {mutation_dropped} sites not checked, cap {})",
+                            crate::policy::mutation::MUTATION_CAP
+                        )?;
                     }
                     if show_cores
                         && let Some(core) = unsat_core
