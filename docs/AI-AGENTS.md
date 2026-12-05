@@ -43,6 +43,13 @@ Do **not** require every clause `status == "verified"`. Many clauses return
 See AGENTS.md pipeline notes for `verify_ir` and multi-contract source
 pitfalls (first contract only unless single-contract source is synthesized).
 
+A verified clause can still name a loose ensures. `assura_ir_verify`
+puts that on `clauses[].weak_spec` (for example `+ -> -`) and omits the
+field when nothing survived. `mutation_dropped` is present only when
+some eligible edits were past the cap. Status stays `verified`. Human
+`assura check` of a directory prints the same `(weak spec: ...)` line
+as a single file, and still exits 0.
+
 ## Vacuous success
 
 JSON success can still be **vacuous** (no contracts, or no SMT proof

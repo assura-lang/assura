@@ -40,6 +40,8 @@ Top-level keys commonly used by agents:
 | `verification[]` | Per-clause SMT outcomes |
 | `verification[].clause` | e.g. `Name::ensures` |
 | `verification[].status` | `verified` / `counterexample` / `timeout` / `unknown` (and related) |
+| `verification[].weak_spec` | Present on a verified clause when a body edit still passed. The clause is proved and the ensures is loose. |
+| `verification[].mutation_dropped` | Present when eligible body edits were past the cap of 8. |
 
 **Agent policy (LLM IR / auto-implement):**
 

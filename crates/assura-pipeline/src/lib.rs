@@ -407,6 +407,40 @@ pub struct IrClauseResult {
     /// Reason (for unknown status).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Body edits that still verified. Omitted when empty.
+    ///
+    /// Read from `VerificationResult::to_json_value`, not by naming
+    /// `weak_spec`. `cargo package` compiles this crate against crates.io
+    /// `assura-smt` 0.8.3, which does not have that field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weak_spec: Vec<String>,
+    /// Eligible body edits past the mutation cap. Omitted when zero.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub mutation_dropped: u32,
+}
+
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
+}
+
+fn verified_extras(result: &assura_smt::VerificationResult) -> (Vec<String>, u32) {
+    let json = result.to_json_value();
+    let weak_spec = json
+        .get("weak_spec")
+        .and_then(|v| v.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    let mutation_dropped = json
+        .get("mutation_dropped")
+        .and_then(|v| v.as_u64())
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(0);
+    (weak_spec, mutation_dropped)
 }
 
 /// Summary counts for IR verification.
@@ -431,11 +465,14 @@ impl IrVerifyResult {
             .map(|r| match r {
                 assura_smt::VerificationResult::Verified { clause_desc, .. } => {
                     verified += 1;
+                    let (weak_spec, mutation_dropped) = verified_extras(r);
                     IrClauseResult {
                         name: clause_desc.clone(),
                         status: "verified".into(),
                         counterexample: None,
                         reason: None,
+                        weak_spec,
+                        mutation_dropped,
                     }
                 }
                 assura_smt::VerificationResult::Counterexample {
@@ -458,6 +495,8 @@ impl IrVerifyResult {
                         status: "counterexample".into(),
                         counterexample: cex,
                         reason: None,
+                        weak_spec: Vec::new(),
+                        mutation_dropped: 0,
                     }
                 }
                 assura_smt::VerificationResult::Timeout { clause_desc } => {
@@ -467,6 +506,8 @@ impl IrVerifyResult {
                         status: "timeout".into(),
                         counterexample: None,
                         reason: None,
+                        weak_spec: Vec::new(),
+                        mutation_dropped: 0,
                     }
                 }
                 assura_smt::VerificationResult::Unknown {
@@ -479,6 +520,8 @@ impl IrVerifyResult {
                         status: "unknown".into(),
                         counterexample: None,
                         reason: Some(reason.clone()),
+                        weak_spec: Vec::new(),
+                        mutation_dropped: 0,
                     }
                 }
             })
