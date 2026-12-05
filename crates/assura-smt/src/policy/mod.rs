@@ -25,6 +25,7 @@ pub mod encode_term;
 pub mod encode_timeout_policy;
 pub mod encode_tuple_policy;
 pub mod lemma_inject_policy;
+pub mod mutation;
 pub mod portfolio_policy;
 pub mod prelude_policy;
 pub mod solver_outcome_policy;

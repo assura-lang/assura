@@ -266,6 +266,39 @@ contract IncAndBound {
     );
 }
 
+/// A loose ensures still exits 0, and JSON names the body edit that survived.
+#[test]
+fn json_check_weak_spec_exits_0() {
+    let tmp = unique_temp("assura_weak_spec");
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let path = tmp.join("Double.assura");
+    std::fs::write(
+        &path,
+        "contract Double {\n  input(x: Int)\n  output(result: Int)\n  requires { x >= 0 }\n  ensures { result >= 0 }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        tmp.join("Double.ir"),
+        "module double {\n  fn #0 : ($0: Int) -> Int ! pure\n  {\n    $1 = load $0 : Int\n    $2 = arith add $0 $1 : Int\n    $result = load $2 : Int\n  }\n}\n",
+    )
+    .unwrap();
+    let out = Command::new(assura_bin())
+        .args(["check", "--json", path.to_str().unwrap()])
+        .output()
+        .expect("assura check --json");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success(),
+        "weak spec must not fail the process: {stderr}\n{stdout}"
+    );
+    assert!(
+        stdout.contains("\"weak_spec\"") && stdout.contains("+ -> -"),
+        "json should name the survived mutant: {stdout}"
+    );
+}
+
 /// JSON check reports IR surface under file_info.ir (agents mirror of -v).
 #[test]
 fn json_check_includes_file_info_ir_surface() {

@@ -43,6 +43,11 @@ pub enum VerificationResult {
         /// Set when the clause verified without saying more than its
         /// assumptions, or because a `Nat` wrap ceiling is true for every input.
         vacuous_reason: Option<String>,
+        /// Mutation descriptions that still verified. Empty when the body
+        /// edit was killed, skipped, or inconclusive.
+        weak_spec: Vec<String>,
+        /// Eligible body edits past [`crate::policy::mutation::MUTATION_CAP`].
+        mutation_dropped: u32,
     },
     /// A counterexample was found (the clause does not hold).
     Counterexample {
@@ -101,6 +106,8 @@ impl VerificationResult {
             clause_desc: clause_desc.into(),
             unsat_core: None,
             vacuous_reason: None,
+            weak_spec: Vec::new(),
+            mutation_dropped: 0,
         }
     }
 
@@ -143,6 +150,8 @@ impl VerificationResult {
                 Some(unsat_core)
             },
             vacuous_reason: None,
+            weak_spec: Vec::new(),
+            mutation_dropped: 0,
         }
     }
 
@@ -168,6 +177,8 @@ impl VerificationResult {
                 clause_desc,
                 unsat_core,
                 vacuous_reason,
+                weak_spec,
+                mutation_dropped,
             } => {
                 let mut val = serde_json::json!({
                     "status": "verified",
@@ -178,6 +189,12 @@ impl VerificationResult {
                 }
                 if let Some(reason) = vacuous_reason {
                     val["vacuous_reason"] = serde_json::json!(reason);
+                }
+                if !weak_spec.is_empty() {
+                    val["weak_spec"] = serde_json::json!(weak_spec);
+                }
+                if *mutation_dropped > 0 {
+                    val["mutation_dropped"] = serde_json::json!(mutation_dropped);
                 }
                 val
             }
@@ -247,16 +264,33 @@ pub struct VerificationSummary {
     pub clause: String,
     pub model: Option<String>,
     pub reason: Option<String>,
+    /// Present when a mutated IR body still verified this clause.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weak_spec: Vec<String>,
+    /// Present when the mutation cap left body edits unchecked.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub mutation_dropped: u32,
+}
+
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
 }
 
 impl From<&VerificationResult> for VerificationSummary {
     fn from(r: &VerificationResult) -> Self {
         match r {
-            VerificationResult::Verified { clause_desc, .. } => Self {
+            VerificationResult::Verified {
+                clause_desc,
+                weak_spec,
+                mutation_dropped,
+                ..
+            } => Self {
                 status: "verified".into(),
                 clause: clause_desc.clone(),
                 model: None,
                 reason: None,
+                weak_spec: weak_spec.clone(),
+                mutation_dropped: *mutation_dropped,
             },
             VerificationResult::Counterexample {
                 clause_desc, model, ..
@@ -267,12 +301,16 @@ impl From<&VerificationResult> for VerificationSummary {
                     model,
                 )),
                 reason: None,
+                weak_spec: Vec::new(),
+                mutation_dropped: 0,
             },
             VerificationResult::Timeout { clause_desc } => Self {
                 status: "timeout".into(),
                 clause: clause_desc.clone(),
                 model: None,
                 reason: None,
+                weak_spec: Vec::new(),
+                mutation_dropped: 0,
             },
             VerificationResult::Unknown {
                 clause_desc,
@@ -282,6 +320,8 @@ impl From<&VerificationResult> for VerificationSummary {
                 clause: clause_desc.clone(),
                 model: None,
                 reason: Some(reason.clone()),
+                weak_spec: Vec::new(),
+                mutation_dropped: 0,
             },
         }
     }
