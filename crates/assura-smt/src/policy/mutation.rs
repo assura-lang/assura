@@ -197,17 +197,16 @@ fn int_replacements(v: i64) -> Vec<(i64, String)> {
 
 /// Re-verify non-heuristic IR bodies and stamp survivors onto `results`.
 ///
-/// The caller must already have run the original verify. This function
-/// returns `results` unchanged when mutation is disabled.
+/// The caller must already have run the original verify. There is no
+/// config field for this pass: `assura-smt` packages against the published
+/// `assura-config`, which cannot grow a field in the same crate release.
+/// Callers that must not nest set `Verifier::skip_mutation`.
 pub(crate) fn apply_warnings(
     typed: &crate::TypedFile,
     options: &assura_config::VerifyOptions,
     loaded: &crate::LoadedVerifyExtras,
     mut results: Vec<VerificationResult>,
 ) -> Vec<VerificationResult> {
-    if !options.spec_mutation {
-        return results;
-    }
     let names: Vec<String> = loaded
         .ir_map
         .keys()
@@ -266,7 +265,6 @@ fn verify_mutant(
         heuristic_names: loaded.heuristic_names.clone(),
     };
     let mut opts = options.clone();
-    opts.spec_mutation = false;
     opts.parallel = false;
     opts.enable_cache = false;
     opts.decrease_checks = false;
@@ -455,10 +453,7 @@ module double {
             if heuristic {
                 loaded.heuristic_names.push("Double".into());
             }
-            let opts = assura_config::VerifyOptions {
-                spec_mutation: true,
-                ..assura_config::VerifyOptions::for_tests()
-            };
+            let opts = assura_config::VerifyOptions::for_tests();
             let mut verifier = crate::Verifier::new(&typed)
                 .with_extras(&loaded)
                 .apply_options(opts);

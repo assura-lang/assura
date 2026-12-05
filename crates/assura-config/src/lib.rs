@@ -455,10 +455,6 @@ pub struct VerifyOptions {
     /// dir under `.` only if parallel is on (API shape); prefer
     /// [`VerifyOptions::for_tests`] which also sets `parallel: false`.
     pub enable_cache: bool,
-    /// When true, re-verify single-operator mutants of a real IR body and
-    /// record survivors on `Verified.weak_spec`. Default on. `for_tests`
-    /// turns it off so unrelated solver tests stay one query.
-    pub spec_mutation: bool,
 }
 
 impl Default for VerifyOptions {
@@ -473,7 +469,6 @@ impl Default for VerifyOptions {
             parallel: true,
             decrease_checks: true,
             enable_cache: false,
-            spec_mutation: true,
         }
     }
 }
@@ -486,7 +481,6 @@ impl VerifyOptions {
             parallel: false,
             decrease_checks: false,
             enable_cache: false,
-            spec_mutation: false,
             ..Self::default()
         }
     }
