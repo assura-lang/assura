@@ -314,6 +314,27 @@ pub(crate) fn verify_and_report(ctx: VerifyContext<'_>) -> Vec<assura_smt::Verif
     verification_results
 }
 
+/// Drop A04008 only for `file`. A verified `Foo::ensures` in one module
+/// must not clear the same warning for `Foo` in another file.
+pub(crate) fn suppress_a04008_for_file(
+    diagnostics: &mut Vec<assura_diagnostics::Diagnostic>,
+    verification: &[assura_smt::VerificationResult],
+    file: &str,
+) {
+    let mut current = Vec::new();
+    let mut rest = Vec::new();
+    for diag in diagnostics.drain(..) {
+        if diag.file == file {
+            current.push(diag);
+        } else {
+            rest.push(diag);
+        }
+    }
+    suppress_a04008_for_verified_ensures(&mut current, verification);
+    rest.append(&mut current);
+    *diagnostics = rest;
+}
+
 pub(crate) fn suppress_a04008_for_verified_ensures(
     diagnostics: &mut Vec<assura_diagnostics::Diagnostic>,
     verification: &[assura_smt::VerificationResult],
@@ -447,13 +468,16 @@ pub(crate) fn lookup_clause_span(
     clause_desc: &str,
     decl_spans: &std::collections::HashMap<String, std::ops::Range<usize>>,
 ) -> std::ops::Range<usize> {
-    // Extract the name before "::" or ":"
-    let name = clause_desc
-        .split("::")
-        .next()
-        .or_else(|| clause_desc.split(':').next())
-        .unwrap_or(clause_desc)
-        .trim();
+    // `split("::").next()` is always Some, so a single colon never ran.
+    // Feature clauses are `Name: kind`. Ensures clauses are `Name::ensures`.
+    let name = if let Some((name, _)) = clause_desc.split_once("::") {
+        name
+    } else if let Some((name, _)) = clause_desc.split_once(':') {
+        name
+    } else {
+        clause_desc
+    }
+    .trim();
     decl_spans.get(name).cloned().unwrap_or(0..0)
 }
 

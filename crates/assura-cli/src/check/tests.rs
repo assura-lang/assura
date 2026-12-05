@@ -225,6 +225,33 @@ fn project_a04008_suppressed_after_verified_ensures() {
 }
 
 #[test]
+fn lookup_clause_span_reads_single_colon_feature_names() {
+    let mut spans = std::collections::HashMap::new();
+    spans.insert("Foo".to_string(), 4..8);
+    assert_eq!(super::lookup_clause_span("Foo::ensures", &spans), 4..8);
+    assert_eq!(super::lookup_clause_span("Foo: monotonic", &spans), 4..8);
+    assert_eq!(super::lookup_clause_span("Bar: monotonic", &spans), 0..0);
+}
+
+#[test]
+fn suppress_a04008_does_not_clear_another_files_contract() {
+    let typed = typecheck_unc_contract();
+    let mut diags = super::typed_warnings_to_diags(&typed.warnings, "other.assura");
+    diags.extend(super::typed_warnings_to_diags(
+        &typed.warnings,
+        "this.assura",
+    ));
+    let results = vec![assura_smt::VerificationResult::verified("Unc::ensures")];
+    super::report::suppress_a04008_for_file(&mut diags, &results, "this.assura");
+    let files: Vec<&str> = diags
+        .iter()
+        .filter(|d| d.code == "A04008")
+        .map(|d| d.file.as_str())
+        .collect();
+    assert_eq!(files, vec!["other.assura"]);
+}
+
+#[test]
 fn project_a04008_kept_when_ensures_is_also_a_counterexample() {
     let typed = typecheck_unc_contract();
     let mut diags = super::typed_warnings_to_diags(&typed.warnings, "unc.assura");
