@@ -3,6 +3,13 @@
 All notable changes to Assura are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.9.1](https://github.com/assura-lang/assura/compare/v0.9.0...v0.9.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **deps:** move pin-project-lite off yanked 0.2.17 ([#1806](https://github.com/assura-lang/assura/issues/1806)) ([7feb2fb](https://github.com/assura-lang/assura/commit/7feb2fb7532ccca7d6320450add376528adca960))
+
 ## [0.9.0](https://github.com/assura-lang/assura/compare/v0.8.3...v0.9.0) (2026-12-05)
 
 
