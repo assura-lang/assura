@@ -119,7 +119,7 @@ pub(crate) fn run_doctor(output_mode: OutputMode, verbosity: Verbosity) {
         );
     } else if verbosity != Verbosity::Quiet {
         println!("Assura Doctor");
-        println!("  assura:       v{version}");
+        println!("  {:<14} v{version}", "assura:");
         for c in &checks {
             let name = c["name"].as_str().unwrap_or("?");
             let status = c["status"].as_str().unwrap_or("?");
@@ -194,6 +194,15 @@ mod tests {
             !hint.contains("setup-cvc5.sh"),
             "doctor must not send users to the native build script: {hint}"
         );
+    }
+
+    #[test]
+    fn doctor_assura_row_lines_up_with_tool_rows() {
+        let assura = format!("  {:<14} v0.9.0", "assura:");
+        let rustc = format!("  {:<14} 1.0.0 ... OK", "rustc:");
+        let assura_col = assura.find('v').expect("version");
+        let rustc_col = rustc.find('1').expect("rustc version");
+        assert_eq!(assura_col, rustc_col, "assura={assura:?} rustc={rustc:?}");
     }
 
     #[test]

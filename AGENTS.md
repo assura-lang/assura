@@ -546,7 +546,7 @@ Keep dependencies up to date. Run `cargo outdated -R` periodically.
 | rowan | 0.17 | immutable CST only (0.17 removed mutable edit APIs; Assura never used them) |
 | ariadne | 0.6 | Report::build takes (kind, span) with 2 args; span is (Id, Range) |
 | logos | 0.16 | stable, upgrades OK |
-| z3 | 0.21 | No lifetime params on AST types; no &ctx first arg; `gh-release` links static Z3 5.1.0 (not distro libz3) |
+| z3 | 0.21 | No lifetime params on AST types; no &ctx first arg; `gh-release` links Z3 5.1.0 (Unix static `libz3.a`; Windows loads `libz3.dll` from the cache or beside the exe) |
 | sha2 | 0.11 | Uses digest 0.11, high-level API unchanged |
 | cvc5 | 0.6.1 | Native FFI for solver 1.4.0. `Term` has no lifetime. `mk_term` returns `Result`. `features = ["static"]` links the static libs. |
 

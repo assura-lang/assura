@@ -1490,6 +1490,31 @@ contract Foo {
 }
 
 #[test]
+fn undefined_clause_name_highlights_the_ident_without_a_distant_hint() {
+    let src = "contract Foo {\n    requires { bar > 0 }\n}\n";
+    let file = parse_ok(src);
+    let errs = resolve(&file).expect_err("bar is undefined");
+    let err = errs
+        .iter()
+        .find(|e| e.code == "A02001" && e.message.contains("`bar`"))
+        .expect("A02001 for bar");
+    assert!(
+        err.suggestion.is_none(),
+        "bar is not a typo for a builtin, got {:?}",
+        err.suggestion
+    );
+    let highlighted = &src[err.span.clone()];
+    assert!(
+        highlighted.contains("bar"),
+        "span should cover bar, got {highlighted:?}"
+    );
+    assert!(
+        !highlighted.contains("contract"),
+        "span should not cover the whole contract, got {highlighted:?}"
+    );
+}
+
+#[test]
 fn defined_name_in_clause_body_no_warning() {
     // 'a' is defined in input clause, should not produce a warning
     let src = r#"
