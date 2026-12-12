@@ -344,7 +344,10 @@ enum Commands {
     /// Interactive contract playground
     Repl,
 
-    /// Structural diff between two contract files
+    /// Structural diff between two contract files.
+    ///
+    /// Exit 0 means the contracts match. Exit 1 means they differ.
+    /// Exit 2 means a file could not be read.
     Diff {
         /// Original contract file
         old: String,

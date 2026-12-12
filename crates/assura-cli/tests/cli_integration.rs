@@ -1262,6 +1262,32 @@ fn diff_different_files_exits_one() {
 }
 
 #[test]
+fn diff_missing_file_exits_two() {
+    let tmp = unique_temp("assura_diff_missing");
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let old = tmp.join("old.assura");
+    std::fs::write(&old, "contract Pos {\n  requires { x > 0 }\n}\n").unwrap();
+    let missing = tmp.join("nope.assura");
+    let out = Command::new(assura_bin())
+        .args(["diff", old.to_str().unwrap(), missing.to_str().unwrap()])
+        .output()
+        .expect("failed to run assura diff");
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "a missing file must not look like a structural diff (exit 1): {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("Error reading"),
+        "stderr should name the read failure: {err}"
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
 fn diff_json_output_is_valid() {
     let root = workspace_root();
     let out = Command::new(assura_bin())

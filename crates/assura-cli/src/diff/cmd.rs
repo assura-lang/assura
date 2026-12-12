@@ -56,7 +56,8 @@ pub(crate) fn run_diff(
             } else {
                 eprintln!("Error reading {old_path}: {e}");
             }
-            process::exit(1);
+            // Exit 2, not 1: exit 1 means the contracts differ.
+            process::exit(2);
         }
     };
     let new_src = match fs::read_to_string(new_path) {
@@ -73,7 +74,8 @@ pub(crate) fn run_diff(
             } else {
                 eprintln!("Error reading {new_path}: {e}");
             }
-            process::exit(1);
+            // Exit 2, not 1: exit 1 means the contracts differ.
+            process::exit(2);
         }
     };
 
@@ -235,7 +237,8 @@ pub(crate) fn run_diff_verify(
             } else {
                 eprintln!("Error reading {old_path}: {e}");
             }
-            process::exit(1);
+            // Exit 2, not 1: exit 1 means the contracts differ.
+            process::exit(2);
         }
     };
     let new_src = match fs::read_to_string(new_path) {
@@ -252,7 +255,8 @@ pub(crate) fn run_diff_verify(
             } else {
                 eprintln!("Error reading {new_path}: {e}");
             }
-            process::exit(1);
+            // Exit 2, not 1: exit 1 means the contracts differ.
+            process::exit(2);
         }
     };
 
