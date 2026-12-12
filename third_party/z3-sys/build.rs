@@ -34,9 +34,11 @@ macro_rules! pick_one_of_features {
 }
 
 fn main() {
+    println!("cargo::rustc-check-cfg=cfg(z3_windows_dll)");
     let active_feature = pick_one_of_features!("vendored", "gh-release", "vcpkg");
 
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=src/z3_cache.rs");
     println!("cargo:rerun-if-env-changed=Z3_SYS_Z3_VERSION");
     println!("cargo:rerun-if-env-changed=Z3_SYS_CACHE_DIR");
     let override_version = env::var("Z3_SYS_Z3_VERSION")
@@ -188,9 +190,9 @@ mod gh_release {
 
     use super::*;
     use reqwest::blocking::{Client, ClientBuilder};
-    use reqwest::header::{HeaderMap, AUTHORIZATION};
-    use zip::read::root_dir_common_filter;
+    use reqwest::header::{AUTHORIZATION, HeaderMap};
     use zip::ZipArchive;
+    use zip::read::root_dir_common_filter;
 
     #[path = "src/github_status.rs"]
     mod github_status;
@@ -208,10 +210,88 @@ mod gh_release {
         );
         if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
             println!("cargo:rustc-link-lib=static=libz3");
+            // The Windows archive's libz3.lib is an import library. The
+            // loader looks beside the executable, not on the link path.
+            deploy_windows_z3_dll(&lib);
         } else {
             println!("cargo:rustc-link-lib=static=z3");
         }
         version
+    }
+
+    fn deploy_windows_z3_dll(import_lib: &Path) {
+        let Some(dll) = z3_cache::windows_runtime_dll(import_lib) else {
+            return;
+        };
+        write_z3_dll_wide(&dll);
+        println!("cargo:rustc-cfg=z3_windows_dll");
+        println!("cargo:rustc-link-arg=/DELAYLOAD:libz3.dll");
+        println!("cargo:rustc-link-lib=delayimp");
+        println!("cargo:rerun-if-changed={}", dll.display());
+        if !dll.is_file() {
+            println!(
+                "cargo:warning=Z3 Windows runtime {} is missing; the assura binary will not start",
+                dll.display()
+            );
+            return;
+        }
+        let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+        let Some(dirs) = z3_cache::windows_dll_deploy_dirs(&out_dir) else {
+            return;
+        };
+        for dir in dirs {
+            let dest = dir.join("libz3.dll");
+            if let Err(err) = copy_dll_if_changed(&dll, &dest) {
+                println!(
+                    "cargo:warning=could not copy {} to {}: {err}",
+                    dll.display(),
+                    dest.display()
+                );
+            }
+        }
+    }
+
+    fn write_z3_dll_wide(dll: &Path) {
+        let mut units: Vec<u16> = Vec::new();
+        push_path_utf16(dll, &mut units);
+        units.push(0);
+        let mut body = format!("pub static Z3_DLL_WIDE: [u16; {}] = [", units.len());
+        for (index, unit) in units.iter().enumerate() {
+            if index > 0 {
+                body.push(',');
+            }
+            body.push_str(&unit.to_string());
+        }
+        body.push_str("];\n");
+        let dest = PathBuf::from(env::var("OUT_DIR").unwrap()).join("z3_dll_wide.rs");
+        fs::write(dest, body).unwrap_or_else(|err| {
+            panic!("could not write z3_dll_wide.rs: {err}");
+        });
+    }
+
+    fn push_path_utf16(path: &Path, units: &mut Vec<u16>) {
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStrExt;
+            units.extend(path.as_os_str().encode_wide());
+        }
+        #[cfg(not(windows))]
+        {
+            units.extend(path.to_string_lossy().encode_utf16());
+        }
+    }
+
+    fn copy_dll_if_changed(src: &Path, dest: &Path) -> std::io::Result<()> {
+        if let (Ok(src_meta), Ok(dest_meta)) = (src.metadata(), dest.metadata()) {
+            if src_meta.len() == dest_meta.len() {
+                return Ok(());
+            }
+        }
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::copy(src, dest)?;
+        Ok(())
     }
 
     fn retrieve_gh_release_z3(
@@ -264,9 +344,7 @@ mod gh_release {
         if let Err(err) = download_unzip(&client, url, &tmp) {
             let _ = fs::remove_dir_all(&tmp);
             println!("error: {err}");
-            panic!(
-                "Could not get release asset for z3-{z3_version} with os={os} and arch={arch}"
-            );
+            panic!("Could not get release asset for z3-{z3_version} with os={os} and arch={arch}");
         }
 
         let dest_dir = lib

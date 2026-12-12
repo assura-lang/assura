@@ -20,7 +20,7 @@
 //! | *(default)* | Link against a system-installed Z3 (`brew install z3`, etc.) |
 //! | `vendored` | Build Z3 from source using `cmake` and statically link it |
 //! | `bundled` | **Deprecated.** Alias for `vendored`; will be removed in a future release |
-//! | `gh-release` | Build against a pre-compiled Z3 static library from GitHub Releases |
+//! | `gh-release` | Prebuilt Z3 from GitHub Releases. Unix links `libz3.a`. Windows links the import library and loads `libz3.dll` from that cache, or from beside the executable |
 //! | `vcpkg` | Use a Z3 installed via vcpkg |
 //! | `bindgen` | Regenerate `functions.rs` from local Z3 headers at build time |
 //!
@@ -129,3 +129,81 @@ unsafe extern "C" {}
 #[cfg(target_env = "msvc")]
 #[link(name = "libz3")]
 unsafe extern "C" {}
+
+// The Windows GitHub archive has no static library. Process start used to
+// die with STATUS_DLL_NOT_FOUND before main. Delay-load plus this CRT
+// initializer maps libz3.dll from the cache (cargo install) or from the
+// directory that contains the executable (a copied build tree).
+#[cfg(z3_windows_dll)]
+include!(concat!(env!("OUT_DIR"), "/z3_dll_wide.rs"));
+
+#[cfg(z3_windows_dll)]
+unsafe extern "system" {
+    fn LoadLibraryW(name: *const u16) -> *mut core::ffi::c_void;
+    fn GetModuleFileNameW(module: *mut core::ffi::c_void, filename: *mut u16, size: u32) -> u32;
+}
+
+#[cfg(z3_windows_dll)]
+const LIBZ3_DLL_NAME: [u16; 9] = [
+    b'l' as u16,
+    b'i' as u16,
+    b'b' as u16,
+    b'z' as u16,
+    b'3' as u16,
+    b'.' as u16,
+    b'd' as u16,
+    b'l' as u16,
+    b'l' as u16,
+];
+
+#[cfg(z3_windows_dll)]
+unsafe extern "C" fn preload_z3_dll_ctor() {
+    unsafe {
+        if !LoadLibraryW(Z3_DLL_WIDE.as_ptr()).is_null() {
+            return;
+        }
+        let mut buf = [0u16; 32768];
+        let wrote = GetModuleFileNameW(core::ptr::null_mut(), buf.as_mut_ptr(), buf.len() as u32);
+        if wrote == 0 || wrote as usize >= buf.len() {
+            return;
+        }
+        let mut end = wrote as usize;
+        while end > 0 {
+            let unit = buf[end - 1];
+            if unit == b'\\' as u16 || unit == b'/' as u16 {
+                break;
+            }
+            end -= 1;
+        }
+        let name_len = LIBZ3_DLL_NAME.len();
+        if end + name_len >= buf.len() {
+            return;
+        }
+        buf[end..end + name_len].copy_from_slice(&LIBZ3_DLL_NAME);
+        buf[end + name_len] = 0;
+        LoadLibraryW(buf.as_ptr());
+    }
+}
+
+#[cfg(z3_windows_dll)]
+#[used]
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".CRT$XCU")]
+static PRELOAD_Z3_DLL: unsafe extern "C" fn() = preload_z3_dll_ctor;
+
+// Keep the libz3.dll import alive so /DELAYLOAD is not ignored when a
+// particular test binary never calls into Z3.
+#[cfg(z3_windows_dll)]
+#[used]
+static FORCE_LIBZ3_IMPORT: unsafe extern "C" fn(
+    *mut core::ffi::c_uint,
+    *mut core::ffi::c_uint,
+    *mut core::ffi::c_uint,
+    *mut core::ffi::c_uint,
+) = Z3_get_version;
+
+#[cfg(z3_windows_dll)]
+#[used]
+#[unsafe(link_section = ".drectve")]
+static PRELOAD_Z3_DIRECTIVE: [u8; b" /INCLUDE:PRELOAD_Z3_DLL\0".len()] =
+    *b" /INCLUDE:PRELOAD_Z3_DLL\0";
