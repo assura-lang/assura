@@ -468,7 +468,6 @@ pub(crate) fn lookup_clause_span(
     clause_desc: &str,
     decl_spans: &std::collections::HashMap<String, std::ops::Range<usize>>,
 ) -> std::ops::Range<usize> {
-    // `split("::").next()` is always Some, so a single colon never ran.
     // Feature clauses are `Name: kind`. Ensures clauses are `Name::ensures`.
     let name = if let Some((name, _)) = clause_desc.split_once("::") {
         name
