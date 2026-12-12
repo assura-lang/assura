@@ -3,6 +3,16 @@
 All notable changes to Assura are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.9.1](https://github.com/assura-lang/assura/compare/v0.9.0...v0.9.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** bump serde_json to 1.0.157 ([#1812](https://github.com/assura-lang/assura/issues/1812)) ([11a689f](https://github.com/assura-lang/assura/commit/11a689f1cfab1cc50b58f9da26f2e18815a230e0))
+* **deps:** move pin-project-lite off yanked 0.2.17 ([#1806](https://github.com/assura-lang/assura/issues/1806)) ([7feb2fb](https://github.com/assura-lang/assura/commit/7feb2fb7532ccca7d6320450add376528adca960))
+* skip commutative portfolio mutants and warn on module key clashes ([#1814](https://github.com/assura-lang/assura/issues/1814)) ([3491921](https://github.com/assura-lang/assura/commit/349192116d17d9534e51695488d2f6de51241533))
+* **smt:** load libz3.dll before Windows process start ([#1813](https://github.com/assura-lang/assura/issues/1813)) ([0567651](https://github.com/assura-lang/assura/commit/0567651147e605fa1c3cb1c2d36f7933ae09689c))
+
 ## [0.9.0](https://github.com/assura-lang/assura/compare/v0.8.3...v0.9.0) (2026-12-05)
 
 
