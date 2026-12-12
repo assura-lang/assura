@@ -53,7 +53,7 @@ pub(crate) fn enumerate_body_mutants(
         type_ctx,
         blocks,
         &CallSwapPolicy {
-            order: BuiltinCallOrder::Z3,
+            orders: vec![BuiltinCallOrder::Z3],
             callees: &callees,
         },
     )
@@ -383,10 +383,10 @@ fn numeric_field_edits(
     out
 }
 
-/// How a two-argument builtin call is encoded for the solver that decides.
+/// How a two-argument builtin call is encoded for one solver.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BuiltinCallOrder {
-    /// Z3 and portfolio. `concat` is integer addition. `append` stays a UF.
+    /// Z3. `concat` is integer addition. `append` stays a UF.
     Z3,
     /// Native CVC5. `concat` and `append` are length sums.
     NativeCvc5,
@@ -395,25 +395,50 @@ enum BuiltinCallOrder {
 }
 
 struct CallSwapPolicy<'a> {
-    order: BuiltinCallOrder,
+    /// Solvers that can still return `Verified` for this check.
+    /// A swap is skipped when any of them treats it as commutative,
+    /// because that `Verified` wins the portfolio merge.
+    orders: Vec<BuiltinCallOrder>,
     callees: &'a HashMap<String, IrFunction>,
+}
+
+/// Orders for the solvers `verify_with_options_impl` actually runs.
+/// `z3_verify` and `cvc5_native` are arguments so tests can cover the
+/// feature combinations this build does not enable.
+fn builtin_call_orders(
+    solver: assura_config::SolverChoice,
+    z3_verify: bool,
+    cvc5_native: bool,
+) -> Vec<BuiltinCallOrder> {
+    match solver {
+        assura_config::SolverChoice::Cvc5 if cvc5_native => vec![BuiltinCallOrder::NativeCvc5],
+        assura_config::SolverChoice::Cvc5 => vec![BuiltinCallOrder::Shell],
+        assura_config::SolverChoice::Z3 => vec![BuiltinCallOrder::Z3],
+        assura_config::SolverChoice::Portfolio => {
+            let mut orders = Vec::new();
+            if z3_verify {
+                orders.push(BuiltinCallOrder::Z3);
+            }
+            orders.push(if cvc5_native {
+                BuiltinCallOrder::NativeCvc5
+            } else {
+                BuiltinCallOrder::Shell
+            });
+            orders
+        }
+    }
 }
 
 fn call_policy_for<'a>(
     options: &assura_config::VerifyOptions,
     ir_map: &'a HashMap<String, IrFunction>,
 ) -> CallSwapPolicy<'a> {
-    let order = match options.solver {
-        assura_config::SolverChoice::Cvc5 if cfg!(feature = "cvc5-verify") => {
-            BuiltinCallOrder::NativeCvc5
-        }
-        assura_config::SolverChoice::Cvc5 => BuiltinCallOrder::Shell,
-        assura_config::SolverChoice::Z3 | assura_config::SolverChoice::Portfolio => {
-            BuiltinCallOrder::Z3
-        }
-    };
     CallSwapPolicy {
-        order,
+        orders: builtin_call_orders(
+            options.solver,
+            cfg!(feature = "z3-verify"),
+            cfg!(feature = "cvc5-verify"),
+        ),
         callees: ir_map,
     }
 }
@@ -432,13 +457,11 @@ fn call_swap_is_noop(func: &str, arity: usize, policy: &CallSwapPolicy<'_>) -> b
     }
     match classify_known_builtin(func, arity) {
         Some(KnownBuiltin::Min | KnownBuiltin::Max | KnownBuiltin::Clamp) => true,
-        Some(KnownBuiltin::Concat) => {
-            matches!(
-                policy.order,
-                BuiltinCallOrder::Z3 | BuiltinCallOrder::NativeCvc5
-            )
-        }
-        Some(KnownBuiltin::Append) => policy.order == BuiltinCallOrder::NativeCvc5,
+        Some(KnownBuiltin::Concat) => policy
+            .orders
+            .iter()
+            .any(|order| matches!(order, BuiltinCallOrder::Z3 | BuiltinCallOrder::NativeCvc5)),
+        Some(KnownBuiltin::Append) => policy.orders.contains(&BuiltinCallOrder::NativeCvc5),
         _ => false,
     }
 }
@@ -1036,7 +1059,7 @@ mod tests {
     }
 
     fn call_under(
-        order: BuiltinCallOrder,
+        orders: &[BuiltinCallOrder],
         callees: &HashMap<String, IrFunction>,
         func: &str,
     ) -> Vec<String> {
@@ -1051,9 +1074,12 @@ mod tests {
             &body,
             &crate::ir_type_ctx::IrTypeContext::default(),
             &HashMap::new(),
-            &CallSwapPolicy { order, callees },
+            &CallSwapPolicy {
+                orders: orders.to_vec(),
+                callees,
+            },
         );
-        assert_eq!(dropped, 0, "{func} {order:?}");
+        assert_eq!(dropped, 0, "{func} {orders:?}");
         mutants.into_iter().map(|m| m.description).collect()
     }
 
@@ -1086,26 +1112,73 @@ mod tests {
     #[test]
     fn concat_swap_follows_solver_encoding() {
         let none = HashMap::new();
-        assert!(call_under(BuiltinCallOrder::Z3, &none, "concat").is_empty());
-        assert!(call_under(BuiltinCallOrder::NativeCvc5, &none, "concat").is_empty());
+        assert!(call_under(&[BuiltinCallOrder::Z3], &none, "concat").is_empty());
+        assert!(call_under(&[BuiltinCallOrder::NativeCvc5], &none, "concat").is_empty());
         assert_eq!(
-            call_under(BuiltinCallOrder::Shell, &none, "concat"),
+            call_under(&[BuiltinCallOrder::Shell], &none, "concat"),
             ["call concat ($0, $1) -> ($1, $0)"]
         );
         assert_eq!(
-            call_under(BuiltinCallOrder::Z3, &none, "append"),
+            call_under(&[BuiltinCallOrder::Z3], &none, "append"),
             ["call append ($0, $1) -> ($1, $0)"]
         );
-        assert!(call_under(BuiltinCallOrder::NativeCvc5, &none, "append").is_empty());
+        assert!(call_under(&[BuiltinCallOrder::NativeCvc5], &none, "append").is_empty());
         assert_eq!(
-            call_under(BuiltinCallOrder::Shell, &none, "append"),
+            call_under(&[BuiltinCallOrder::Shell], &none, "append"),
             ["call append ($0, $1) -> ($1, $0)"]
         );
 
         let callees = two_arg_callee("concat");
         assert_eq!(
-            call_under(BuiltinCallOrder::Z3, &callees, "concat"),
+            call_under(&[BuiltinCallOrder::Z3], &callees, "concat"),
             ["call concat ($0, $1) -> ($1, $0)"]
+        );
+    }
+
+    #[test]
+    fn portfolio_skips_a_swap_any_live_solver_treats_as_commutative() {
+        let none = HashMap::new();
+        let orders = |z3_verify, cvc5_native| {
+            builtin_call_orders(
+                assura_config::SolverChoice::Portfolio,
+                z3_verify,
+                cvc5_native,
+            )
+        };
+
+        let native_only = orders(false, true);
+        assert_eq!(native_only, vec![BuiltinCallOrder::NativeCvc5]);
+        assert!(call_under(&native_only, &none, "append").is_empty());
+        assert!(call_under(&native_only, &none, "concat").is_empty());
+
+        let shell_only = orders(false, false);
+        assert_eq!(shell_only, vec![BuiltinCallOrder::Shell]);
+        assert_eq!(
+            call_under(&shell_only, &none, "concat"),
+            ["call concat ($0, $1) -> ($1, $0)"]
+        );
+        assert_eq!(
+            call_under(&shell_only, &none, "append"),
+            ["call append ($0, $1) -> ($1, $0)"]
+        );
+
+        let both = orders(true, true);
+        assert_eq!(
+            both,
+            vec![BuiltinCallOrder::Z3, BuiltinCallOrder::NativeCvc5]
+        );
+        assert!(call_under(&both, &none, "concat").is_empty());
+        assert!(call_under(&both, &none, "append").is_empty());
+
+        let z3_and_shell = orders(true, false);
+        assert_eq!(
+            z3_and_shell,
+            vec![BuiltinCallOrder::Z3, BuiltinCallOrder::Shell]
+        );
+        assert!(call_under(&z3_and_shell, &none, "concat").is_empty());
+        assert_eq!(
+            call_under(&z3_and_shell, &none, "append"),
+            ["call append ($0, $1) -> ($1, $0)"]
         );
     }
 
