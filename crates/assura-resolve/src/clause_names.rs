@@ -46,16 +46,10 @@ pub(crate) fn resolve_clause_body_names(
         imports_lenient: NameLenient,
         module_scope: usize,
         errors: &'a mut Vec<ResolutionError>,
-        decl_span: assura_parser::ast::Span,
     }
 
     impl ClauseBodyNames<'_> {
-        fn check_clauses(
-            &mut self,
-            scope_name: &str,
-            clauses: &[assura_parser::ast::Clause],
-            span: &Span,
-        ) {
+        fn check_clauses(&mut self, scope_name: &str, clauses: &[assura_parser::ast::Clause]) {
             let scope = find_scope_for(self.table, scope_name, self.module_scope)
                 .unwrap_or(self.module_scope);
             for clause in clauses {
@@ -64,7 +58,7 @@ pub(crate) fn resolve_clause_body_names(
                         &clause.body,
                         self.table,
                         scope,
-                        span,
+                        &clause.body.span,
                         self.imports_lenient,
                         &mut Vec::new(),
                         self.errors,
@@ -76,20 +70,16 @@ pub(crate) fn resolve_clause_body_names(
 
     impl DeclVisitor for ClauseBodyNames<'_> {
         fn visit_contract(&mut self, c: &ContractDecl) {
-            let span = self.decl_span.clone();
-            self.check_clauses(&c.name, &c.clauses, &span);
+            self.check_clauses(&c.name, &c.clauses);
         }
         fn visit_fn_def(&mut self, f: &FnDef) {
-            let span = self.decl_span.clone();
-            self.check_clauses(&f.name, &f.clauses, &span);
+            self.check_clauses(&f.name, &f.clauses);
         }
         fn visit_extern(&mut self, ex: &ExternDecl) {
-            let span = self.decl_span.clone();
-            self.check_clauses(&ex.name, &ex.clauses, &span);
+            self.check_clauses(&ex.name, &ex.clauses);
         }
         fn visit_bind(&mut self, b: &BindDecl) {
-            let span = self.decl_span.clone();
-            self.check_clauses(&b.name, &b.clauses, &span);
+            self.check_clauses(&b.name, &b.clauses);
         }
         fn visit_service(&mut self, s: &ServiceDecl) {
             let svc_scope =
@@ -157,14 +147,13 @@ pub(crate) fn resolve_clause_body_names(
             _value: &Option<Vec<String>>,
             body: &[Clause],
         ) {
-            let span = self.decl_span.clone();
             for clause in body {
                 if is_body_clause(&clause.kind) {
                     check_expr_idents(
                         &clause.body,
                         self.table,
                         self.module_scope,
-                        &span,
+                        &clause.body.span,
                         self.imports_lenient,
                         &mut Vec::new(),
                         self.errors,
@@ -182,7 +171,6 @@ pub(crate) fn resolve_clause_body_names(
             imports_lenient: lenient,
             module_scope,
             errors,
-            decl_span: decl.span.clone(),
         };
         visitor.visit_decl(&decl.node);
     }
@@ -207,6 +195,16 @@ struct NameLenient {
     bare: bool,
     /// Skip unknown call targets. True when an import may define them.
     calls: bool,
+}
+
+/// Prefer the identifier's own span. Fall back to the clause span when the
+/// node has an empty span (raw recovery).
+fn name_span(expr_span: &Span, fallback: &Span) -> Span {
+    if expr_span.is_empty() {
+        fallback.clone()
+    } else {
+        expr_span.clone()
+    }
 }
 
 /// Recursively check `Expr::Ident` references in an expression tree.
@@ -247,7 +245,7 @@ fn check_expr_idents(
             errors.push(ResolutionError {
                 code: "A02001".into(),
                 message: format!("undefined name `{name}` in clause body"),
-                span: span.clone(),
+                span: name_span(&expr.span, span),
                 secondary: None,
                 suggestion,
             });

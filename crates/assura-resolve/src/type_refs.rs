@@ -156,10 +156,10 @@ pub(crate) fn find_similar_name(
     table: &SymbolTable,
     scope_id: usize,
 ) -> Option<String> {
+    // Distance 2 on a 3-letter name matches unrelated builtins (`bar` -> `Nat`).
     let threshold = match name.len() {
-        0..=2 => 1,
-        3..=5 => 2,
-        _ => 3,
+        0..=5 => 1,
+        _ => 2,
     };
     let mut best: Option<(&str, usize)> = None;
     // Walk all visible symbols from this scope upward
