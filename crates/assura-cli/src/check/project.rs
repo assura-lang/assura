@@ -217,7 +217,12 @@ pub(crate) fn run_check_project(
     // dotted paths), not on-disk paths. Walk the files once so reports use
     // the path that was read. This stays in the CLI: cargo package verifies
     // this crate against the published assura-resolve, which has no path field.
-    let module_files = collect_module_source_paths(&project_root);
+    let (module_files, module_path_warnings) = collect_module_source_paths(&project_root);
+    for w in &module_path_warnings {
+        if output_mode == OutputMode::Human {
+            eprintln!("Warning: {w}");
+        }
+    }
     let showcase_modules = if showcase_only {
         collect_showcase_module_names(&project_root)
     } else {
@@ -433,6 +438,9 @@ pub(crate) fn run_check_project(
             "diagnostics": all_diags,
         });
         attach_dep_warnings(&mut report, &dep_warnings);
+        if !module_path_warnings.is_empty() {
+            report["module_path_warnings"] = serde_json::json!(module_path_warnings);
+        }
         if showcase_only {
             report["showcase_only"] = serde_json::json!(true);
         }
@@ -461,8 +469,8 @@ pub(crate) fn run_check_project(
     }
 }
 
-/// Declared `module a.b` key, or the filesystem-derived dotted path.
-fn module_key_for_source(project_root: &Path, file_path: &Path, src: &str) -> String {
+/// `(key, declared)`. `declared` is true when the source has a `module` path.
+fn module_claim(project_root: &Path, file_path: &Path, src: &str) -> (String, bool) {
     let fs_path = file_path
         .strip_prefix(project_root)
         .unwrap_or(file_path)
@@ -473,29 +481,69 @@ fn module_key_for_source(project_root: &Path, file_path: &Path, src: &str) -> St
         (Some(ast), _) => ast
             .module
             .as_ref()
-            .map(|m| m.path.join("."))
-            .unwrap_or(fs_path),
-        (None, _) => fs_path,
+            .map(|m| (m.path.join("."), true))
+            .unwrap_or((fs_path, false)),
+        (None, _) => (fs_path, false),
     }
 }
 
+/// Declared `module a.b` key, or the filesystem-derived dotted path.
+fn module_key_for_source(project_root: &Path, file_path: &Path, src: &str) -> String {
+    module_claim(project_root, file_path, src).0
+}
+
 /// Map each module key to the `.assura` file that was read.
+///
+/// A declared `module` wins over a module-less file with the same key.
+/// Two claims of the same kind keep the first file walked. Either clash
+/// is returned as a warning and does not fail the check.
 fn collect_module_source_paths(
     project_root: &Path,
-) -> std::collections::HashMap<String, std::path::PathBuf> {
-    let mut paths = std::collections::HashMap::new();
+) -> (
+    std::collections::HashMap<String, std::path::PathBuf>,
+    Vec<String>,
+) {
+    let mut claims: std::collections::HashMap<String, (std::path::PathBuf, bool)> =
+        std::collections::HashMap::new();
+    let mut warnings = Vec::new();
     let mut files = Vec::new();
     crate::shared::collect_assura_files(project_root, &mut files);
     for file_path in files {
         let Ok(src) = std::fs::read_to_string(&file_path) else {
             continue;
         };
-        paths.insert(
-            module_key_for_source(project_root, &file_path, &src),
-            file_path,
-        );
+        let (key, declared) = module_claim(project_root, &file_path, &src);
+        let previous = claims
+            .get(&key)
+            .map(|(path, was_declared)| (path.clone(), *was_declared));
+        match previous {
+            Some((prev_path, _)) if prev_path == file_path => {}
+            Some((prev_path, prev_declared)) => {
+                let replace = declared && !prev_declared;
+                let kept = if replace {
+                    file_path.display().to_string()
+                } else {
+                    prev_path.display().to_string()
+                };
+                warnings.push(format!(
+                    "module `{key}` is claimed by {} and {}; keeping {kept}",
+                    prev_path.display(),
+                    file_path.display(),
+                ));
+                if replace {
+                    claims.insert(key, (file_path, true));
+                }
+            }
+            None => {
+                claims.insert(key, (file_path, declared));
+            }
+        }
     }
-    paths
+    let paths = claims
+        .into_iter()
+        .map(|(key, (path, _))| (key, path))
+        .collect();
+    (paths, warnings)
 }
 
 /// Walk `.assura` files under `project_root` and return module keys whose
@@ -555,12 +603,54 @@ mod showcase_path_tests {
             "module tls.heartbeat;\ncontract C { requires { true } ensures { true } }\n",
         )
         .unwrap();
-        let paths = super::collect_module_source_paths(dir.path());
+        let (paths, warnings) = super::collect_module_source_paths(dir.path());
+        assert!(warnings.is_empty(), "{warnings:?}");
         let found = paths.get("tls.heartbeat").expect("declared module key");
         assert_eq!(found, &file);
         let shown = super::project_report_path(dir.path(), "tls.heartbeat", Some(found));
         assert!(shown.ends_with("hb.assura"), "{shown}");
         assert!(!shown.contains("tls/heartbeat.assura"), "{shown}");
+    }
+
+    #[test]
+    fn declared_module_keeps_its_file_when_a_path_key_matches() {
+        let dir = tempfile::tempdir().unwrap();
+        let declared = dir.path().join("a.assura");
+        let fallback = dir.path().join("foo.assura");
+        fs::write(
+            &declared,
+            "module foo;\ncontract C { requires { true } ensures { true } }\n",
+        )
+        .unwrap();
+        fs::write(
+            &fallback,
+            "contract D { requires { true } ensures { true } }\n",
+        )
+        .unwrap();
+        let (paths, warnings) = super::collect_module_source_paths(dir.path());
+        assert_eq!(paths.get("foo"), Some(&declared));
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        let warning = &warnings[0];
+        assert!(warning.contains("a.assura"), "{warning}");
+        assert!(warning.contains("foo.assura"), "{warning}");
+    }
+
+    #[test]
+    fn two_declared_modules_keep_one_file_and_warn() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.assura");
+        let second = dir.path().join("second.assura");
+        let body = "module foo;\ncontract C { requires { true } ensures { true } }\n";
+        fs::write(&first, body).unwrap();
+        fs::write(&second, body).unwrap();
+        let (paths, warnings) = super::collect_module_source_paths(dir.path());
+        let kept = paths.get("foo").expect("one module");
+        assert!(kept == &first || kept == &second, "{kept:?}");
+        assert_eq!(paths.len(), 1);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        let warning = &warnings[0];
+        assert!(warning.contains("first.assura"), "{warning}");
+        assert!(warning.contains("second.assura"), "{warning}");
     }
 
     #[test]
