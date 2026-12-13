@@ -138,7 +138,8 @@ jobs:
       # - N "local" tasks that build each platform's binaries and platform-specific installers
       matrix: ${{ fromJson(needs.plan.outputs.val).ci.github.artifacts_matrix }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    # macos-15-intel brew bundle (z3) sat silent until the 30 minute cap.
+    timeout-minutes: 90
     container: ${{ matrix.container && matrix.container.image || null }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
