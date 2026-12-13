@@ -59,7 +59,7 @@ runs:
       run: |
         if ! command -v z3 &> /dev/null; then
           if [ "$(uname)" = "Linux" ]; then
-            sudo apt-get update && sudo apt-get install -y libz3-dev
+            bash scripts/apt-update.sh libz3-dev
           elif [ "$(uname)" = "Darwin" ]; then
             brew install z3
           fi

@@ -154,7 +154,7 @@ jobs:
 
       # guards.sh uses ripgrep; full system-deps install is unnecessary here.
       - name: Install ripgrep
-        run: sudo apt-get update && sudo apt-get install -y ripgrep
+        run: bash scripts/apt-update.sh ripgrep
         env:
           DEBIAN_FRONTEND: noninteractive
 
