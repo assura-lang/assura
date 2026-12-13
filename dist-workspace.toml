@@ -28,5 +28,7 @@ libz3-dev = "*"
 protobuf-compiler = "*"
 
 [dist.dependencies.homebrew]
-z3 = "*"
+# The release build links Z3 from the z3-sys gh-release archive.
+# `brew install z3` on macos-15-intel did not finish (v0.9.1 runs
+# 49046070787 and 49053665750).
 protobuf = "*"
