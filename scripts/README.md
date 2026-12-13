@@ -31,6 +31,7 @@ Environment setup for local development.
 | Script | Purpose | When to Use |
 |--------|---------|-------------|
 | `setup-cvc5.sh` | Download prebuilt CVC5 static libraries for macOS/Linux | Before running CVC5 native tests locally |
+| `apt-update.sh` | `apt-get update` after dropping a Microsoft repo that returns 403, then install the named packages | Linux CI before `apt-get install` |
 | `check-cvc5-env.sh` | Verify `CVC5_LIB_DIR` and `CVC5_INCLUDE_DIR` are set correctly | When CVC5 native tests fail to compile |
 
 ## Audit Scripts
