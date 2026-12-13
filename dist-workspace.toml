@@ -9,6 +9,7 @@ ci = ["github"]
 installers = ["shell"]
 targets = [
     "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
     "x86_64-unknown-linux-gnu",
 ]
 pr-run-mode = "plan"
@@ -16,18 +17,17 @@ pr-run-mode = "plan"
 # Current GitHub-hosted images (stable, not preview):
 # - Linux: ubuntu-24.04 == ubuntu-latest (ubuntu-26.04 is preview)
 # - macOS arm64: macos-15 == macos-latest
-# - macOS x64: macos-15-intel brew bundle does not finish, so there is
-#   no Intel Mac installer. Install there with cargo.
+# - macOS x64: macos-15-intel
+#
+# No Homebrew formulas. `brew bundle` on macos-15-intel prints
+# Installing and then never finishes, so the Intel installer never
+# uploads. protoc comes from protoc-bin-vendored. Z3 comes from the
+# z3-sys gh-release archive.
 [dist.github-custom-runners]
 aarch64-apple-darwin = "macos-15"
+x86_64-apple-darwin = "macos-15-intel"
 x86_64-unknown-linux-gnu = "ubuntu-24.04"
 
 [dist.dependencies.apt]
 libz3-dev = "*"
 protobuf-compiler = "*"
-
-[dist.dependencies.homebrew]
-# The release build links Z3 from the z3-sys gh-release archive.
-# `brew install z3` on macos-15-intel did not finish (v0.9.1 runs
-# 49046070787 and 49053665750).
-protobuf = "*"
