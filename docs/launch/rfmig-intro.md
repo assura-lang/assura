@@ -38,8 +38,8 @@ Unknown results agents can branch on, not only "tests green."
 - Layer 1: Z3 and optional CVC5; **portfolio merge** prefers Verified and
   Counterexample over Timeout/Unknown; ties prefer Z3
 - Native CVC5 (`--features cvc5-verify`) builds solver 1.4.0 from source
-  when `CVC5_LIB_DIR` is unset. `scripts/setup-cvc5.sh` downloads that
-  same 1.4.0 library when you want the faster prebuilt
+  when `CVC5_LIB_DIR` is unset. `scripts/setup-cvc5.sh` downloads the
+  solver 1.4.2 prebuilt. That C header matches the 0.6.1 bindings.
 - Shared **10s floor** on per-clause timeout (`tlimit` / Z3); raise via
   `verify.timeout` when needed
 - Known-limitation Unknowns use marker `not yet encoded in SMT` (CLI

@@ -318,8 +318,8 @@ in `assura-smt` that imports Z3 must be behind
 
 For a faster local CVC5 build on macOS ARM, run `bash scripts/setup-cvc5.sh`
 and export the printed `CVC5_LIB_DIR` / `CVC5_INCLUDE_DIR` before the cvc5
-clippy and test commands. Leaving those variables unset builds solver
-1.4.0 from source.
+clippy and test commands. The script downloads the solver 1.4.2 prebuilt.
+Leaving those variables unset builds solver 1.4.0 from source.
 
 ### 3. Verify demo files still parse and generate Rust
 
