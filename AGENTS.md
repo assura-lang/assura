@@ -548,7 +548,7 @@ Keep dependencies up to date. Run `cargo outdated -R` periodically.
 | logos | 0.16 | stable, upgrades OK |
 | z3 | 0.21 | No lifetime params on AST types; no &ctx first arg; `gh-release` links Z3 5.1.0 (Unix static `libz3.a`; Windows loads `libz3.dll` from the cache or beside the exe) |
 | sha2 | 0.11 | Uses digest 0.11, high-level API unchanged |
-| cvc5 | 0.6.1 | Native FFI for solver 1.4.0. `Term` has no lifetime. `mk_term` returns `Result`. `features = ["static"]` links the static libs. |
+| cvc5 | 0.6.1 | Native FFI generated for solver 1.4.0. CI's prebuilt is 1.4.2; that C header matches 1.4.0. A source build with `CVC5_LIB_DIR` unset still clones 1.4.0. `Term` has no lifetime. `mk_term` returns `Result`. `features = ["static"]` links the static libs. |
 
 **rowan 0.17 patterns**: `GreenNodeBuilder`, `SyntaxNode::new_root()`,
 `Language` trait on `AssuraLanguage`, `SyntaxKind` enum with `From<u16>`.
@@ -1173,16 +1173,16 @@ brew install cmake gmp
 # the Rust crate build.
 
 # For CI or manual prebuilt setup:
-# macOS ARM64. cvc5 0.6.1 expects solver 1.4.0. Do not point these
-# URLs at 1.3.x.
-curl -sL "https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.0/cvc5-macOS-arm64-static.zip" \
+# macOS ARM64. cvc5 0.6.1 binds the 1.4.0 C API. The 1.4.2 prebuilt
+# matches that header. Do not point these URLs at 1.3.x or 1.5.0.
+curl -sL "https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.2/cvc5-macOS-arm64-static.zip" \
   -o /tmp/cvc5.zip
 unzip -o /tmp/cvc5.zip -d /tmp/cvc5-install
 export CVC5_LIB_DIR=/tmp/cvc5-install/cvc5-macOS-arm64-static/lib
 export CVC5_INCLUDE_DIR=/tmp/cvc5-install/cvc5-macOS-arm64-static/include
 
 # Linux x86_64
-curl -sL "https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.0/cvc5-Linux-x86_64-static.zip" \
+curl -sL "https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.2/cvc5-Linux-x86_64-static.zip" \
   -o /tmp/cvc5.zip
 unzip -o /tmp/cvc5.zip -d /tmp/cvc5-install
 export CVC5_LIB_DIR=/tmp/cvc5-install/cvc5-Linux-x86_64-static/lib
@@ -1214,7 +1214,7 @@ clippy + tests with prebuilt static libs (same URLs as below).
 **macOS ARM developers:** With `CVC5_LIB_DIR` unset, `cvc5-sys` 0.6.1
 clones tag `cvc5-1.4.0` and builds it. That source build works on Apple
 Clang. `scripts/setup-cvc5.sh` is the faster prebuilt path that CI uses.
-Point it at solver 1.4.0, not 1.3.x.
+That prebuilt is solver 1.4.2. Do not point it at 1.3.x or 1.5.0.
 
 ```bash
 # Optional. Leave CVC5_LIB_DIR unset to build solver 1.4.0 from source.

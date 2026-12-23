@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Download the solver 1.4.0 static prebuilt and print export commands.
-# CI uses this. Leaving CVC5_LIB_DIR unset builds tag cvc5-1.4.0 from source.
+# Download the solver 1.4.2 static prebuilt and print export commands.
+# CI uses this. Leaving CVC5_LIB_DIR unset still builds tag cvc5-1.4.0
+# from source, because cvc5-sys 0.6.1 hardcodes that tag.
 #
 #   bash scripts/setup-cvc5.sh
 #   bash scripts/setup-cvc5.sh --github-env   # KEY=VALUE lines for $GITHUB_ENV
@@ -25,13 +26,14 @@ else
   DIR_NAME="cvc5-Linux-x86_64-static"
 fi
 
-# Prebuilt for the cvc5 0.6.1 crate (cvc5-sys 0.6.1 expects solver 1.4.0).
-# 1.4.0 applies -Wno-error=deprecated-literal-operator for Apple Clang.
-# Do not point these bindings at a 1.3.x library.
+# Prebuilt for the cvc5 0.6.1 crate. The 1.4.2 C header matches 1.4.0,
+# so those bindings still apply. 1.4.2 includes the signed bit-vector
+# soundness fix. Do not point these bindings at 1.3.x or 1.5.0.
+# 1.4.x applies -Wno-error=deprecated-literal-operator for Apple Clang.
 # Without CVC5_LIB_DIR, cvc5-sys clones tag cvc5-1.4.0 and builds it.
 # Do not use /releases/latest.
 # Override with CVC5_RELEASE_TAG if you need a different prebuilt.
-CVC5_RELEASE_TAG="${CVC5_RELEASE_TAG:-cvc5-1.4.0}"
+CVC5_RELEASE_TAG="${CVC5_RELEASE_TAG:-cvc5-1.4.2}"
 URL="https://github.com/cvc5/cvc5/releases/download/${CVC5_RELEASE_TAG}/${ZIP_NAME}"
 TMP_ZIP="$(mktemp -t cvc5.XXXXXX.zip)"
 
