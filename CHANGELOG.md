@@ -3,6 +3,13 @@
 All notable changes to Assura are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.9.2](https://github.com/assura-lang/assura/compare/v0.9.1...v0.9.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **smt:** pin the CVC5 prebuilt to solver 1.4.2 ([#1834](https://github.com/assura-lang/assura/issues/1834)) ([e9908c7](https://github.com/assura-lang/assura/commit/e9908c74eb3303a73b402cbea9e435ca6791f97e))
+
 ## [0.9.1](https://github.com/assura-lang/assura/compare/v0.9.0...v0.9.1) (2026-12-12)
 
 
