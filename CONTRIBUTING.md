@@ -177,11 +177,15 @@ bash scripts/guards.sh
 bash scripts/check-publish-plan.sh
 bash scripts/check-cargo-package.sh   # every publishable crate; see docs/CRATES-IO.md
 cargo clippy -p assura-smt --features cvc5-verify --locked -- -D warnings
-cargo test --workspace --locked
+cargo nextest run --workspace --locked
 cargo check -p assura-smt --no-default-features --locked
 rustup toolchain install 1.88.0
 cargo +1.88.0 check --locked
 ```
+
+`cargo test --doc --workspace --locked` is the local rustdoc check CI does
+not run, and `cargo test --workspace --locked` is a different harness
+(tests share a process).
 
 Faster local gate (fmt + guards + clippy on key crates + one demo check):
 
