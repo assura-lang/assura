@@ -725,8 +725,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
-      - name: Install Z3
-        run: sudo apt-get install -y libz3-dev
+      # cargo install downloads the prebuilt Z3 library. This job does
+      # not need apt install libz3-dev.
       - name: Install Assura
         run: cargo install --git https://github.com/assura-lang/assura assura
       - name: Check contracts
