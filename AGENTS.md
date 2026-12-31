@@ -832,6 +832,13 @@ cargo test -p <crate> --locked --lib   # or targeted
 bash scripts/check-smt-feature-matrix.sh
 ```
 
+The rust-path CI gate is the command list in CONTRIBUTING.md
+("Run the pre-commit gate"). Fast lint also runs
+`python3 scripts/test_apply_release_notes.py` and
+`python3 scripts/test_workflow_triggers.py`. A codegen or tooling
+change also runs
+`cargo bench -p assura-bench --locked --bench pipeline full_pipeline -- --sample-size 10 --quiet --noplot`.
+
 **SMT / CVC5 feature matrix (mandatory when touching assura-smt CVC5 or IR encode paths)**
 
 Default `cargo test` / `cargo check` only exercise `z3-verify` (default feature).
@@ -1133,30 +1140,25 @@ Run `cargo build` after each `git commit`, not just at the end.
 
 ## Z3 Installation
 
-The `assura-smt` crate (T038+) depends on the `z3` Rust crate, which
-needs libz3 installed on the system.
+The default `assura-smt` build uses the `z3` crate 0.25.2 with the
+`gh-release` feature. `cargo build` downloads Z3 5.5.0 through the
+patched `z3-sys` 0.14.4. Unix links the static `libz3.a` from that
+archive. Windows loads `libz3.dll` from the z3-sys cache
+(`Z3_SYS_CACHE_DIR`, otherwise `~/.cache/z3-sys`) or from beside
+`assura.exe`.
 
-```bash
-# macOS
-brew install z3
+`Solver::set_params` and `Solver::pop` return `Result`. Production
+code calls `apply_solver_params` and `pop_solver` in
+`crates/assura-smt/src/z3_backend/solver.rs`. Keep the workspace
+`[patch.crates-io]` entry for `z3-sys`. It carries the Windows
+preload, the cache outside `OUT_DIR`, and the GitHub download retry.
 
-# Ubuntu/Debian
-sudo apt-get install -y libz3-dev
-
-# Verify
-z3 --version
-```
-
-The `z3` Rust crate version is `0.20` (uses pre-generated FFI
-bindings, no `bindgen` needed at build time). The crate links against
-libz3 at build time; if it can't find it, set `LD_LIBRARY_PATH`.
-
-For CI (T029), add this to the GitHub Actions workflow:
-
-```yaml
-- name: Install Z3
-  run: sudo apt-get install -y libz3-dev
-```
+Compile jobs in `.github/workflows/ci.yml` use that same download.
+A standalone `z3` binary (`brew install z3` or `apt install libz3-dev`)
+is only for inspecting SMT-LIB dumps. See `docs/FAQ.md`.
+`dist-workspace.toml` still lists `libz3-dev` under cargo-dist apt
+dependencies for the installer image. That list is separate from the
+compile path above.
 
 ## CVC5 Installation
 
@@ -1512,7 +1514,7 @@ left-leaning `Expr::BinOp` tree. The limit is the primary defense;
 use iterative traversal as defense-in-depth.
 
 **Key files**: `grammar/expressions.rs` (Pratt parser), `ast.rs`
-(`Expr` enum with 22 variants), `lower.rs` (CST EXPR nodes to AST).
+(`Expr` enum with 21 variants), `lower.rs` (CST EXPR nodes to AST).
 
 ## Soundness Testing
 

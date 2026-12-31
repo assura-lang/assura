@@ -240,9 +240,15 @@ jobs:
 
       - name: Install linters
         run: |
-          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          # actionlint v1.7.7 (tag commit, not the movable tag name)
+          go install github.com/rhysd/actionlint/cmd/actionlint@03d0035246f3e81f36aed592ffb4bebf33a03106
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          python3 -m pip install --user "zizmor==1.25.2"
+          cat > "$RUNNER_TEMP/zizmor-req.txt" <<'EOF'
+          zizmor==1.25.2 \
+              --hash=sha256:c4246f1344d8dbeffc044d7bb11b131773a7db7eb57d9073c45942dfd3543a1f \
+              --hash=sha256:b75c84d7387389f95edadbe859fb2aaf0a360c5b080932cc53e92ae1db6f09ef
+          EOF
+          python3 -m pip install --user --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/zizmor-req.txt"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Run actionlint

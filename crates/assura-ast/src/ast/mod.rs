@@ -437,7 +437,7 @@ pub enum BinOp {
 
 impl BinOp {
     /// Returns a triple of (assura_source, rust_source, ident) representations.
-    /// This centralizes the per-operator data to avoid duplicating the 17-arm
+    /// This centralizes the per-operator data to avoid duplicating the 18-arm
     /// match in three different methods.
     fn repr(&self) -> (&'static str, &'static str, &'static str) {
         match self {
