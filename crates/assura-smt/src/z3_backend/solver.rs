@@ -230,4 +230,48 @@ mod tests {
         assert!(z3_unknown_is_timeout("cancelled"));
         assert!(!z3_unknown_is_timeout("incomplete (theory arithmetic)"));
     }
+
+    /// Discarding `set_params` / `pop`'s `Result` would let this pass without a panic.
+    #[cfg(feature = "z3-verify")]
+    #[test]
+    fn rejected_solver_params_and_pop_panic() {
+        z3::with_z3_config(&z3::Config::new(), || {
+            let solver = z3::Solver::new();
+            let mut params = z3::Params::new();
+            params.set_bool("assura_not_a_z3_param", true);
+            let params_panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                super::apply_solver_params(&solver, &params);
+            }));
+            let params_msg = panic_payload(
+                params_panic
+                    .expect_err("apply_solver_params must panic when Z3 rejects a parameter"),
+            );
+            assert!(
+                params_msg.contains("Z3 rejected solver parameters"),
+                "unexpected panic: {params_msg}"
+            );
+
+            let pop_panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                super::pop_solver(&solver, 1);
+            }));
+            let pop_msg = panic_payload(
+                pop_panic.expect_err("pop_solver must panic when pop has no matching push"),
+            );
+            assert!(
+                pop_msg.contains("Z3 rejected solver pop"),
+                "unexpected panic: {pop_msg}"
+            );
+        });
+    }
+
+    #[cfg(feature = "z3-verify")]
+    fn panic_payload(err: Box<dyn std::any::Any + Send>) -> String {
+        if let Some(msg) = err.downcast_ref::<String>() {
+            msg.clone()
+        } else if let Some(msg) = err.downcast_ref::<&str>() {
+            (*msg).to_string()
+        } else {
+            "<non-string panic>".to_string()
+        }
+    }
 }
