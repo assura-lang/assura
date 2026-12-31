@@ -586,7 +586,8 @@ pub fn verify_contract_with_solver(
         }
         SolverChoice::Cvc5 => crate::cvc5_backend::verify_contract_cvc5(contract_name, clauses),
         SolverChoice::Portfolio => {
-            // Run Z3 and CVC5 concurrently per-contract (#245)
+            // Run Z3, then CVC5, on this thread (#245). Portfolio
+            // jobs stay sequential so they do not nest another pool.
             let z3_results = verify_contract_with_solver(contract_name, clauses, SolverChoice::Z3);
             let cvc5_results = crate::cvc5_backend::verify_contract_cvc5(contract_name, clauses);
             #[cfg(feature = "z3-verify")]
