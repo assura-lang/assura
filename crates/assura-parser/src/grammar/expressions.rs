@@ -1,7 +1,8 @@
 //! Expression parser using Pratt (precedence-climbing) parsing.
 //!
-//! Supports all 22 Expr variants from ast.rs, 11 precedence levels,
-//! postfix operators, and special forms (quantifiers, let, match, if).
+//! Supports all 21 Expr variants, eight binding powers (implies
+//! through unary), postfix operators, and special forms
+//! (quantifiers, let, match, if).
 
 use crate::cst::{CompletedMarker, Parser};
 use crate::syntax_kind::SyntaxKind;
