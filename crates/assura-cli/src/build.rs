@@ -2518,7 +2518,7 @@ mod tests {
     fn unknown_ensures() -> assura_smt::VerificationResult {
         assura_smt::VerificationResult::Unknown {
             clause_desc: "SafeDivision::ensures".to_string(),
-            reason: "not yet encoded in SMT".to_string(),
+            reason: "solver inconclusive".to_string(),
         }
     }
 
