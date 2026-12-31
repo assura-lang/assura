@@ -17,8 +17,8 @@ categories = ["compilers", "development-tools"]
 inherits = "release"
 lto = "thin"
 
-# crates.io z3-sys 0.13.1 requires zip ^8.2 (RUSTSEC-2026-0367/0368/0369).
-# third_party/z3-sys is that release with zip 9. Remove this when crates.io
-# z3-sys allows zip >= 9.
+# crates.io z3-sys 0.14.4 already requires zip 9. This patch keeps the
+# Windows libz3.dll preload, the cache outside OUT_DIR, and the GitHub
+# 403 retry. Those are not in the published crate.
 [patch.crates-io]
 z3-sys = { path = "third_party/z3-sys" }

@@ -5,7 +5,7 @@ mod enum_compat;
 mod version;
 
 #[cfg(feature = "gh-release")]
-const GH_RELEASE_VERSION: &str = "5.1.0";
+const GH_RELEASE_VERSION: &str = "5.5.0";
 
 /// Returns the single active feature from a mutually exclusive set, or `None` if zero or
 /// more than one is enabled. When more than one is enabled (e.g. a tool like
@@ -34,13 +34,11 @@ macro_rules! pick_one_of_features {
 }
 
 fn main() {
-    println!("cargo::rustc-check-cfg=cfg(z3_windows_dll)");
     let active_feature = pick_one_of_features!("vendored", "gh-release", "vcpkg");
 
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=src/z3_cache.rs");
+    println!("cargo:rustc-check-cfg=cfg(z3_windows_dll)");
     println!("cargo:rerun-if-env-changed=Z3_SYS_Z3_VERSION");
-    println!("cargo:rerun-if-env-changed=Z3_SYS_CACHE_DIR");
     let override_version = env::var("Z3_SYS_Z3_VERSION")
         .ok()
         .and_then(|s| version::parse_dotted(&s));
@@ -50,9 +48,18 @@ fn main() {
         Some("gh-release") => install_from_gh_release(),
         Some("vcpkg") => find_library_by_vcpkg(),
         _ => {
-            let detected = pkg_config::Config::new()
-                .probe("z3")
-                .ok()
+            let pkg_config_lib = pkg_config::Config::new().probe("z3").ok();
+            // pkg-config emits its own link directives; otherwise link the
+            // system Z3 by name. MSVC doesn't prepend `lib`, so a Windows Z3
+            // install (`libz3.lib`) must be requested as `libz3`.
+            if pkg_config_lib.is_none() {
+                if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+                    println!("cargo:rustc-link-lib=libz3");
+                } else {
+                    println!("cargo:rustc-link-lib=z3");
+                }
+            }
+            let detected = pkg_config_lib
                 .and_then(|lib| detect_pkg_config_version(&lib))
                 .or_else(detect_cli_version);
             println!("cargo:rerun-if-env-changed=Z3_LIBRARY_PATH_OVERRIDE");

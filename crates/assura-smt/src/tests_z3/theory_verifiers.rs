@@ -135,7 +135,7 @@ fn test_z3_adt_injectivity() {
             z3::SatResult::Unsat,
             "MkPair(a,b) == MkPair(c,d) should imply a == c"
         );
-        solver.pop(1);
+        crate::z3_backend::solver::pop_solver(&solver, 1);
 
         // Assert NOT(b == d) -- should be UNSAT if injectivity holds
         solver.push();
@@ -146,7 +146,7 @@ fn test_z3_adt_injectivity() {
             z3::SatResult::Unsat,
             "MkPair(a,b) == MkPair(c,d) should imply b == d"
         );
-        solver.pop(1);
+        crate::z3_backend::solver::pop_solver(&solver, 1);
     });
 }
 

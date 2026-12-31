@@ -322,7 +322,7 @@ impl BmcEngine {
                 }
             }
 
-            solver.pop(1);
+            crate::z3_backend::solver::pop_solver(&solver, 1);
         }
 
         BmcResult::Safe {
@@ -419,7 +419,7 @@ impl BmcEngine {
                 }
             }
 
-            solver.pop(1);
+            crate::z3_backend::solver::pop_solver(&solver, 1);
         }
 
         BmcResult::Safe {

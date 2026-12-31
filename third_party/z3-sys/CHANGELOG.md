@@ -7,6 +7,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.4](https://github.com/prove-rs/z3.rs/compare/z3-sys-v0.14.3...z3-sys-v0.14.4) - 2026-12-26
+
+### Other
+
+- update to Z3 5.5.0 ([#663](https://github.com/prove-rs/z3.rs/pull/663)) (by @github-actions[bot])
+
+### Contributors
+
+* @github-actions[bot]
+
+## [0.14.3](https://github.com/prove-rs/z3.rs/compare/z3-sys-v0.14.2...z3-sys-v0.14.3) - 2026-12-26
+
+### Other
+
+- bump z3-sys for 5.4.2 ([#661](https://github.com/prove-rs/z3.rs/pull/661)) (by @toolCHAINZ)
+
+### Contributors
+
+* @toolCHAINZ
+
+## [0.14.2](https://github.com/prove-rs/z3.rs/compare/z3-sys-v0.14.1...z3-sys-v0.14.2) - 2026-11-11
+
+### Other
+
+- *(z3-sys)* bump to Z3 5.4.1 ([#632](https://github.com/prove-rs/z3.rs/pull/632)) (by @toolCHAINZ)
+- retarget to minor versions to avoid pointless bumps ([#629](https://github.com/prove-rs/z3.rs/pull/629)) (by @toolCHAINZ) - #629
+- *(z3-sys)* bump to z3 5.4.0 ([#627](https://github.com/prove-rs/z3.rs/pull/627)) (by @toolCHAINZ)
+
+### Contributors
+
+* @toolCHAINZ
+
+## [0.14.1](https://github.com/prove-rs/z3.rs/compare/z3-sys-v0.14.0...z3-sys-v0.14.1) - 2026-11-04
+
+### Other
+
+- regnerate bindings for Z3 5.3.3 ([#621](https://github.com/prove-rs/z3.rs/pull/621)) (by @toolCHAINZ) - #621
+
+### Contributors
+
+* @toolCHAINZ
+
+## [0.14.0](https://github.com/prove-rs/z3.rs/compare/z3-sys-v0.13.1...z3-sys-v0.14.0) - 2026-10-28
+
+### Fixed
+
+- emit variable z3 link directive in build.rs ([#609](https://github.com/prove-rs/z3.rs/pull/609)) (by @toolCHAINZ) - #609
+- *(z3-sys)* record Z3 5.3.0 enum numbering break ([#608](https://github.com/prove-rs/z3.rs/pull/608)) (by @toolCHAINZ)
+
+### Other
+
+- *(z3-sys)* upgrade zip to 9 for security fixes ([#602](https://github.com/prove-rs/z3.rs/pull/602)) (by @SDAChess)
+- bump z3-sys to 5.3.2 (by @toolCHAINZ)
+- bump gh-release version again (by @toolCHAINZ)
+- bump gh-release z3 version (by @toolCHAINZ)
+- [**breaking**] update z3-src for 5.3.0 and bump z3-sys bindings to 5.3.0 ([#598](https://github.com/prove-rs/z3.rs/pull/598)) (by @toolCHAINZ) - #598
+
+### Contributors
+
+* @toolCHAINZ
+* @SDAChess
+
 ## [0.13.1](https://github.com/prove-rs/z3.rs/compare/z3-sys-v0.13.0...z3-sys-v0.13.1) - 2026-09-23
 
 ### Added
