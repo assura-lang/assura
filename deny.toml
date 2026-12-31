@@ -10,12 +10,8 @@ version = 2
 yanked = "warn"
 # chrono is pulled only by rmcp and schemars. RUSTSEC-2026-0543 marks
 # every published version unmaintained and names no patched release.
-# RUSTSEC-2026-0725 is fixed in z3 >= 0.25.1 (z3-sys 0.14). The vendored
-# z3-sys 0.13.1 still preloads libz3.dll on Windows. Remove this ignore
-# in the upgrade tracked by issue 1839.
 ignore = [
     { id = "RUSTSEC-2026-0543", reason = "transitive via rmcp and schemars; no patched chrono release" },
-    { id = "RUSTSEC-2026-0725", reason = "z3 0.21.1 until the 0.25 upgrade keeps the Windows libz3.dll preload (issue 1839)" },
 ]
 
 [licenses]

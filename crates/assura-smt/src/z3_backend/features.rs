@@ -25,7 +25,7 @@ pub(crate) fn check_refinement_subtype_impl(
     let solver = Solver::new();
     let mut params = z3::Params::new();
     crate::z3_backend::solver::set_solver_timeout(&mut params, 1000);
-    solver.set_params(&params);
+    crate::z3_backend::solver::apply_solver_params(&solver, &params);
 
     let mut encoder = Encoder::new();
 
@@ -57,7 +57,7 @@ pub(crate) fn check_refinement_subtype_with_context_impl(
     let solver = Solver::new();
     let mut params = z3::Params::new();
     crate::z3_backend::solver::set_solver_timeout(&mut params, 1000);
-    solver.set_params(&params);
+    crate::z3_backend::solver::apply_solver_params(&solver, &params);
 
     let mut encoder = Encoder::new();
 
@@ -106,7 +106,7 @@ pub(crate) fn verify_buffer_bounds_impl(
     let solver = Solver::new();
     let mut params = z3::Params::new();
     crate::z3_backend::solver::set_solver_timeout(&mut params, 1000);
-    solver.set_params(&params);
+    crate::z3_backend::solver::apply_solver_params(&solver, &params);
     let mut encoder = Encoder::new();
 
     // Assert all requires as assumptions
@@ -144,7 +144,7 @@ pub(crate) fn verify_region_containment_impl(
     let solver = Solver::new();
     let mut params = z3::Params::new();
     crate::z3_backend::solver::set_solver_timeout(&mut params, 1000);
-    solver.set_params(&params);
+    crate::z3_backend::solver::apply_solver_params(&solver, &params);
     let mut encoder = Encoder::new();
 
     // Assert context assumptions
@@ -216,7 +216,7 @@ pub(crate) fn verify_taint_safety_impl(
     let solver = Solver::new();
     let mut params = z3::Params::new();
     crate::z3_backend::solver::set_solver_timeout(&mut params, 1000);
-    solver.set_params(&params);
+    crate::z3_backend::solver::apply_solver_params(&solver, &params);
 
     // Create taint level variables for each labeled variable
     let mut taint_vars: HashMap<String, ast::Int> = HashMap::new();
@@ -405,7 +405,7 @@ pub(crate) fn verify_with_measures_impl(
     // Measures add quantified axioms; give the solver more time
     let mut params = z3::Params::new();
     crate::z3_backend::solver::set_solver_timeout(&mut params, 5000);
-    solver.set_params(&params);
+    crate::z3_backend::solver::apply_solver_params(&solver, &params);
     let mut encoder = Encoder::new();
 
     // Step 1: Encode all measures as uninterpreted functions
@@ -463,7 +463,7 @@ pub(crate) fn verify_decrease_impl(
         &mut params,
         crate::encode_timeout_policy::feature_solver_timeout_ms(),
     );
-    solver.set_params(&params);
+    crate::z3_backend::solver::apply_solver_params(&solver, &params);
     let mut encoder = Encoder::new();
 
     // Assert preconditions
@@ -546,7 +546,7 @@ pub(crate) fn verify_monotonic_state_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         // Assert requires + ensures as assumptions
@@ -582,7 +582,7 @@ pub(crate) fn verify_monotonic_state_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         for clause in sibling_clauses {
@@ -657,7 +657,7 @@ pub(crate) fn verify_lock_ordering_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         // Encode all requires as ordering constraints
@@ -712,7 +712,7 @@ pub(crate) fn verify_lock_ordering_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         for clause in sibling_clauses {
@@ -791,7 +791,7 @@ pub(crate) fn verify_constant_time_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         // Assert requires
@@ -838,7 +838,7 @@ pub(crate) fn verify_constant_time_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         for clause in sibling_clauses {
@@ -910,7 +910,7 @@ pub(crate) fn verify_secure_erasure_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         // Assert requires
@@ -965,7 +965,7 @@ pub(crate) fn verify_secure_erasure_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         for clause in sibling_clauses {
@@ -1047,7 +1047,7 @@ pub(crate) fn verify_crash_recovery_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         for clause in sibling_clauses {
@@ -1081,7 +1081,7 @@ pub(crate) fn verify_crash_recovery_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         for clause in sibling_clauses {
@@ -1175,7 +1175,7 @@ pub(crate) fn verify_mvcc_isolation_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         for clause in sibling_clauses {
@@ -1210,7 +1210,7 @@ pub(crate) fn verify_mvcc_isolation_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         for clause in sibling_clauses {
@@ -1290,7 +1290,7 @@ pub(crate) fn verify_crypto_conformance_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         for clause in sibling_clauses {
@@ -1324,7 +1324,7 @@ pub(crate) fn verify_crypto_conformance_impl(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         for clause in sibling_clauses {

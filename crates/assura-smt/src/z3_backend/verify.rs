@@ -127,7 +127,7 @@ fn verify_clauses_with_types(
     let solver = Solver::new();
     let mut solver_params = z3::Params::new();
     crate::z3_backend::solver::set_solver_timeout(&mut solver_params, timeout_ms);
-    solver.set_params(&solver_params);
+    crate::z3_backend::solver::apply_solver_params(&solver, &solver_params);
     if crate::prelude_policy::track_requires_unsat_cores(requires.len()) {
         enable_unsat_cores(&solver);
     }
@@ -371,7 +371,7 @@ fn verify_clauses_with_types(
         }
 
         if use_push_pop {
-            solver.pop(1); // Restore solver state
+            crate::z3_backend::solver::pop_solver(&solver, 1);
         }
     }
     crate::policy::vacuity::stamp_vacuity(
@@ -467,7 +467,7 @@ pub(crate) fn verify_quantified_impl(
         &mut params,
         crate::encode_timeout_policy::DEFAULT_SOLVER_TIMEOUT_MS,
     );
-    solver.set_params(&params);
+    crate::z3_backend::solver::apply_solver_params(&solver, &params);
 
     let mut encoder = Encoder::new();
     encoder.init_adt_infrastructure();

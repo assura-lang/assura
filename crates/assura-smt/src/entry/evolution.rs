@@ -155,7 +155,7 @@ fn check_implication(
         let solver = Solver::new();
         let mut params = z3::Params::new();
         crate::z3_backend::solver::set_solver_timeout(&mut params, 2000);
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
         encoder.init_bitvector_infrastructure();
         encoder.machine_wrap =

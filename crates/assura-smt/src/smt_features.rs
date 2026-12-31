@@ -169,7 +169,7 @@ fn verify_feature_body(
         &mut params,
         crate::encode_timeout_policy::feature_solver_timeout_ms(),
     );
-    solver.set_params(&params);
+    crate::z3_backend::solver::apply_solver_params(&solver, &params);
     let mut encoder = Encoder::new();
 
     // Assert all sibling requires as assumptions
@@ -503,7 +503,7 @@ pub fn verify_structural_invariant_inductive(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         // Assert all sibling requires as assumptions
@@ -545,7 +545,7 @@ pub fn verify_structural_invariant_inductive(
             &mut params,
             crate::encode_timeout_policy::feature_solver_timeout_ms(),
         );
-        solver.set_params(&params);
+        crate::z3_backend::solver::apply_solver_params(&solver, &params);
         let mut encoder = Encoder::new();
 
         // Assert requires

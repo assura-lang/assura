@@ -110,6 +110,22 @@ pub(super) fn extract_counter_model(model: &Model) -> CounterexampleModel {
     CounterexampleModel { variables }
 }
 
+/// `set_params` returns `Result` since z3 0.24. A rejection means this Z3
+/// does not accept the parameter, so the check must not run on defaults.
+pub(crate) fn apply_solver_params(solver: &Solver, params: &Params) {
+    if let Err(err) = solver.set_params(params) {
+        panic!("Z3 rejected solver parameters: {err}");
+    }
+}
+
+/// `pop` returns `Result` since z3 0.24. It fails when `n` is larger than
+/// the number of `push` points, which is a bug in the caller.
+pub(crate) fn pop_solver(solver: &Solver, n: u32) {
+    if let Err(err) = solver.pop(n) {
+        panic!("Z3 rejected solver pop: {err}");
+    }
+}
+
 // -----------------------------------------------------------------------
 // Unsat core helpers (#266)
 // -----------------------------------------------------------------------
@@ -119,7 +135,7 @@ pub(crate) fn enable_unsat_cores(solver: &Solver) {
     let mut params = Params::new();
     params.set_bool("unsat_core", true);
     params.set_bool("smt.core.minimize", true);
-    solver.set_params(&params);
+    apply_solver_params(solver, &params);
 }
 
 /// Assert `expr` and track it under `label` for unsat-core extraction.
