@@ -66,7 +66,7 @@ Start it with `assura mcp`. A check returns Verified, a Counterexample, or Unkno
 
 ## Requirements
 
-A [Rust toolchain](https://rustup.rs/) (edition 2024 / rustc 1.88+). Z3 ships
+A [Rust toolchain](https://rustup.rs/) (edition 2024 / rustc 1.91+). Z3 ships
 prebuilt via the `z3` crate. No manual Z3 install for a normal build.
 
 ## Documentation

@@ -448,9 +448,9 @@ jobs:
 
   # ── Documented minimum Rust (Cargo.toml rust-version) ───────────────────
   # Stable jobs float. This job catches APIs that current stable accepts
-  # and Rust 1.88 rejects.
+  # and Rust 1.91 rejects.
   msrv:
-    name: MSRV 1.88.0
+    name: MSRV 1.91.0
     permissions:
       contents: read
       actions: write
@@ -472,9 +472,9 @@ jobs:
       - uses: ./.github/actions/setup-rust-ci
         with:
           shared-key: ci-msrv
-          toolchain: 1.88.0
+          toolchain: 1.91.0
 
-      - name: Check on Rust 1.88.0
+      - name: Check on Rust 1.91.0
         run: cargo check --locked
 
   # ── CVC5 native integration tests (parallel with test) ──────────────────

@@ -5,7 +5,7 @@ need to set up, build, test, and submit changes.
 
 ## Prerequisites
 
-- **Rust 1.88+** (edition 2024). Workspace `rust-version` is `1.88.0`;
+- **Rust 1.91+** (edition 2024). Workspace `rust-version` is `1.91.0`;
   `cargo build` on an older rustc fails with a clear MSRV error.
   Edition 2024 starts at 1.85. Current dependencies such as rmcp,
   tonic, time, zip, and darling declare rust-version 1.88.
@@ -161,7 +161,7 @@ under `crates/`.
 ### 2. Run the pre-commit gate
 
 Full pre-commit gate (matches the rust-path CI jobs: fmt, clippy, tests,
-package, no-Z3, and MSRV 1.88.0). Use `--locked` so `Cargo.lock` is not
+package, no-Z3, and MSRV 1.91.0). Use `--locked` so `Cargo.lock` is not
 rewritten accidentally. A PR that only adds or edits `demos/*.assura`
 skips those jobs and runs codegen-validation instead (step 3).
 
@@ -179,8 +179,8 @@ bash scripts/check-cargo-package.sh   # every publishable crate; see docs/CRATES
 cargo clippy -p assura-smt --features cvc5-verify --locked -- -D warnings
 cargo nextest run --workspace --locked
 cargo check -p assura-smt --no-default-features --locked
-rustup toolchain install 1.88.0
-cargo +1.88.0 check --locked
+rustup toolchain install 1.91.0
+cargo +1.91.0 check --locked
 ```
 
 `cargo test --doc --workspace --locked` is the local rustdoc check CI does

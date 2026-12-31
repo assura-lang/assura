@@ -574,7 +574,7 @@ cargo fmt --all && cargo clippy --workspace -- -D warnings && cargo test --works
 | tonic | 0.14 | gRPC server |
 | axum | 0.8 | HTTP server |
 | criterion | 0.8 | Benchmarks |
-| notify | 8 | Filesystem watching (--watch) |
+| notify | 9 | Filesystem watching (--watch) |
 
 **Key crate versions:** ariadne 0.6 uses `Report::build(kind, span)` with
 a 2-arg API; z3 0.20 uses pre-generated FFI bindings (no bindgen at build
