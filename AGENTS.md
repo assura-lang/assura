@@ -832,6 +832,13 @@ cargo test -p <crate> --locked --lib   # or targeted
 bash scripts/check-smt-feature-matrix.sh
 ```
 
+The rust-path CI gate is the command list in CONTRIBUTING.md
+("Run the pre-commit gate"). Fast lint also runs
+`python3 scripts/test_apply_release_notes.py` and
+`python3 scripts/test_workflow_triggers.py`. A codegen or tooling
+change also runs
+`cargo bench -p assura-bench --locked --bench pipeline full_pipeline -- --sample-size 10 --quiet --noplot`.
+
 **SMT / CVC5 feature matrix (mandatory when touching assura-smt CVC5 or IR encode paths)**
 
 Default `cargo test` / `cargo check` only exercise `z3-verify` (default feature).
@@ -1507,7 +1514,7 @@ left-leaning `Expr::BinOp` tree. The limit is the primary defense;
 use iterative traversal as defense-in-depth.
 
 **Key files**: `grammar/expressions.rs` (Pratt parser), `ast.rs`
-(`Expr` enum with 22 variants), `lower.rs` (CST EXPR nodes to AST).
+(`Expr` enum with 21 variants), `lower.rs` (CST EXPR nodes to AST).
 
 ## Soundness Testing
 

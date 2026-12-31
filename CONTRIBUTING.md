@@ -183,6 +183,14 @@ rustup toolchain install 1.91.0
 cargo +1.91.0 check --locked
 ```
 
+Fast lint also runs these, and a codegen or tooling change runs the bench:
+
+```bash
+python3 scripts/test_apply_release_notes.py
+python3 scripts/test_workflow_triggers.py
+cargo bench -p assura-bench --locked --bench pipeline full_pipeline -- --sample-size 10 --quiet --noplot
+```
+
 `cargo test --doc --workspace --locked` is the local rustdoc check CI does
 not run, and `cargo test --workspace --locked` is a different harness
 (tests share a process).
