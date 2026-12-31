@@ -2490,4 +2490,71 @@ mod tests {
             "Float default should be 1.0, got: {main_rs}"
         );
     }
+
+    // ---------------------------------------------------------------
+    // write_unresolved_tests
+    // ---------------------------------------------------------------
+
+    fn safe_division_compile() -> (assura_types::TypedFile, assura_parser::ast::SourceFile) {
+        let config = assura_config::CompilerConfig::default();
+        let source = "contract SafeDivision {\n  input(a: Int, b: Int)\n  requires { b != 0 }\n  ensures { result == a / b }\n}";
+        let output = assura_pipeline::compile(source, "test.assura", &config);
+        assert!(!output.has_errors, "source should compile without errors");
+        let typed = output.typed.expect("typed should be present");
+        let parsed = output.file.expect("parsed file should be present");
+        (typed, parsed)
+    }
+
+    fn unknown_ensures() -> assura_smt::VerificationResult {
+        assura_smt::VerificationResult::Unknown {
+            clause_desc: "SafeDivision::ensures".to_string(),
+            reason: "not yet encoded in SMT".to_string(),
+        }
+    }
+
+    #[test]
+    fn write_unresolved_tests_writes_the_generated_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (typed, parsed) = safe_division_compile();
+        let results = [unknown_ensures()];
+        let written = write_unresolved_tests(
+            dir.path(),
+            &results,
+            Some(&parsed),
+            &typed,
+            Verbosity::Quiet,
+            OutputMode::Json,
+        );
+        assert_eq!(written.len(), 1);
+        let written_path = Path::new(&written[0]);
+        assert_eq!(
+            written_path.file_name().and_then(|name| name.to_str()),
+            Some("generated_tests.rs")
+        );
+        assert!(written_path.is_file(), "generated file should exist");
+        let body = fs::read_to_string(written_path).expect("read generated tests");
+        assert!(
+            body.contains("proptest!"),
+            "generated tests should contain proptest!, got: {body}"
+        );
+    }
+
+    #[test]
+    fn write_unresolved_tests_create_failure_returns_no_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("not_a_directory");
+        fs::write(&blocker, b"regular file").unwrap();
+        let (typed, parsed) = safe_division_compile();
+        let results = [unknown_ensures()];
+        let written = write_unresolved_tests(
+            &blocker,
+            &results,
+            Some(&parsed),
+            &typed,
+            Verbosity::Quiet,
+            OutputMode::Json,
+        );
+        assert_eq!(written.len(), 0);
+        assert!(!blocker.join("tests").join("generated_tests.rs").exists());
+    }
 }
