@@ -401,12 +401,23 @@ mod gh_release {
     }
 
     pub fn download_unzip(client: &Client, url: String, dir: &Path) -> reqwest::Result<()> {
-        // GitHub release downloads return 403, 429, and 5xx often enough to fail CI.
-        // Retry those before giving up.
-        const ATTEMPTS: u32 = 4;
+        // GitHub release downloads fail on 403, 429, 5xx, and on connect/timeout.
+        // Retry those the same way as the release API.
+        let attempts = github_status::GH_ATTEMPTS;
         let mut last_status = None;
-        for attempt in 1..=ATTEMPTS {
-            let response = client.get(&url).send()?;
+        for attempt in 1..=attempts {
+            let response = match client.get(&url).send() {
+                Ok(response) => response,
+                Err(err) => {
+                    println!("z3 download attempt {attempt}/{attempts} failed to connect: {err}");
+                    if github_status::retry_after_transport_error(attempt) {
+                        std::thread::sleep(Duration::from_secs(github_status::backoff_secs(
+                            attempt,
+                        )));
+                    }
+                    continue;
+                }
+            };
             let status = response.status();
             if status == reqwest::StatusCode::OK {
                 let ziplib = response.bytes()?;
@@ -417,16 +428,15 @@ mod gh_release {
                     .expect("Failed to extract z3 release asset");
                 return Ok(());
             }
-            println!("z3 download attempt {attempt}/{ATTEMPTS} got HTTP {status}");
+            println!("z3 download attempt {attempt}/{attempts} got HTTP {status}");
             last_status = Some(status);
-            let retry = github_status::retryable_github_status(status.as_u16());
-            if attempt < ATTEMPTS && retry {
-                std::thread::sleep(std::time::Duration::from_secs(2_u64.pow(attempt)));
+            if github_status::retry_after_http_status(attempt, status.as_u16()) {
+                std::thread::sleep(Duration::from_secs(github_status::backoff_secs(attempt)));
                 continue;
             }
             break;
         }
-        panic!("z3 download failed after {ATTEMPTS} attempts, last HTTP status {last_status:?}");
+        panic!("z3 download failed after {attempts} attempts, last HTTP status {last_status:?}");
     }
 
     fn get_release_asset_url(
@@ -437,17 +447,19 @@ mod gh_release {
     ) -> String {
         let release_url =
             format!("https://api.github.com/repos/Z3Prover/z3/releases/tags/z3-{z3_version}");
-        const ATTEMPTS: u32 = 4;
+        let attempts = github_status::GH_ATTEMPTS;
         let mut last_status = None;
-        for attempt in 1..=ATTEMPTS {
+        for attempt in 1..=attempts {
             let response = match client.get(&release_url).send() {
                 Ok(response) => response,
                 Err(err) => {
                     println!(
-                        "z3 release API attempt {attempt}/{ATTEMPTS} failed to connect: {err}"
+                        "z3 release API attempt {attempt}/{attempts} failed to connect: {err}"
                     );
-                    if attempt < ATTEMPTS {
-                        std::thread::sleep(Duration::from_secs(2_u64.pow(attempt)));
+                    if github_status::retry_after_transport_error(attempt) {
+                        std::thread::sleep(Duration::from_secs(github_status::backoff_secs(
+                            attempt,
+                        )));
                     }
                     continue;
                 }
@@ -479,15 +491,15 @@ mod gh_release {
                     .unwrap()
                     .to_owned();
             }
-            println!("z3 release API attempt {attempt}/{ATTEMPTS} got HTTP {status}");
+            println!("z3 release API attempt {attempt}/{attempts} got HTTP {status}");
             last_status = Some(status);
-            if attempt < ATTEMPTS && github_status::retryable_github_status(status.as_u16()) {
-                std::thread::sleep(Duration::from_secs(2_u64.pow(attempt)));
+            if github_status::retry_after_http_status(attempt, status.as_u16()) {
+                std::thread::sleep(Duration::from_secs(github_status::backoff_secs(attempt)));
                 continue;
             }
             break;
         }
-        panic!("z3 release API failed after {ATTEMPTS} attempts, last HTTP status {last_status:?}");
+        panic!("z3 release API failed after {attempts} attempts, last HTTP status {last_status:?}");
     }
 
     pub fn get_github_client() -> Client {
