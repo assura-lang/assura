@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "assura"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-codegen",
  "assura-config",
@@ -141,11 +141,11 @@ dependencies = [
 
 [[package]]
 name = "assura-ast"
-version = "0.9.1"
+version = "0.9.2"
 
 [[package]]
 name = "assura-bench"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-codegen",
  "assura-config",
@@ -159,7 +159,7 @@ dependencies = [
 
 [[package]]
 name = "assura-codegen"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-ast",
  "assura-parser",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "assura-config"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "serde",
  "tempfile",
@@ -182,7 +182,7 @@ dependencies = [
 
 [[package]]
 name = "assura-diagnostics"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "ariadne",
  "serde",
@@ -191,14 +191,14 @@ dependencies = [
 
 [[package]]
 name = "assura-fmt"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-parser",
 ]
 
 [[package]]
 name = "assura-llm"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-rust-analyzer",
  "reqwest 0.13.5",
@@ -210,7 +210,7 @@ dependencies = [
 
 [[package]]
 name = "assura-lsp"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-config",
  "assura-diagnostics",
@@ -230,7 +230,7 @@ dependencies = [
 
 [[package]]
 name = "assura-macros"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-runtime",
  "proc-macro2",
@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "assura-mcp"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-codegen",
  "assura-config",
@@ -257,7 +257,7 @@ dependencies = [
 
 [[package]]
 name = "assura-parser"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-ast",
  "assura-diagnostics",
@@ -268,7 +268,7 @@ dependencies = [
 
 [[package]]
 name = "assura-pipeline"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-codegen",
  "assura-config",
@@ -283,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "assura-resolve"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-config",
  "assura-diagnostics",
@@ -293,11 +293,11 @@ dependencies = [
 
 [[package]]
 name = "assura-runtime"
-version = "0.9.1"
+version = "0.9.2"
 
 [[package]]
 name = "assura-rust-analyzer"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -307,7 +307,7 @@ dependencies = [
 
 [[package]]
 name = "assura-server"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-config",
  "assura-diagnostics",
@@ -328,7 +328,7 @@ dependencies = [
 
 [[package]]
 name = "assura-smt"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-ast",
  "assura-config",
@@ -346,14 +346,14 @@ dependencies = [
 
 [[package]]
 name = "assura-stdlib"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-parser",
 ]
 
 [[package]]
 name = "assura-test-support"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-codegen",
  "assura-config",
@@ -367,7 +367,7 @@ dependencies = [
 
 [[package]]
 name = "assura-types"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "assura-config",
  "assura-diagnostics",
