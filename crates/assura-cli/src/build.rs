@@ -370,14 +370,15 @@ pub(crate) fn run_build(opts: BuildOpts<'_>) {
         verbosity,
         output_mode,
     );
-    written.extend(write_unresolved_tests(
+    let (more, unresolved_error) = write_unresolved_tests(
         out_dir,
         &verification_results,
         parsed_file.as_ref(),
         &typed,
         verbosity,
         output_mode,
-    ));
+    );
+    written.extend(more);
     let cargo_check = run_cargo_build(
         filename,
         effective_out_dir_str,
@@ -393,8 +394,8 @@ pub(crate) fn run_build(opts: BuildOpts<'_>) {
             .iter()
             .map(assura_smt::VerificationResult::to_json_value)
             .collect();
-        let report = serde_json::json!({
-            "ok": true,
+        let mut report = serde_json::json!({
+            "ok": unresolved_error.is_none(),
             "file": filename,
             "output_dir": effective_out_dir_str,
             "target": compile_target_label(&bc.compile_target),
@@ -403,6 +404,9 @@ pub(crate) fn run_build(opts: BuildOpts<'_>) {
             "cargo_check": cargo_check.as_str(),
             "no_check": no_check,
         });
+        if let Some(error) = unresolved_error {
+            report["error"] = serde_json::Value::String(error);
+        }
         println!("{}", serde_json::to_string_pretty(&report).unwrap());
     }
 }
@@ -564,7 +568,8 @@ fn write_generated_project(
 }
 
 /// Auto-generate proptest tests for contracts whose verification was
-/// timeout or unknown. Returns paths written (for JSON reporting).
+/// timeout or unknown. Returns paths written and, when the tests
+/// directory or file cannot be written, the error text (no "Error: " prefix).
 fn write_unresolved_tests(
     out_dir: &Path,
     verification_results: &[assura_smt::VerificationResult],
@@ -572,7 +577,7 @@ fn write_unresolved_tests(
     typed: &assura_types::TypedFile,
     verbosity: Verbosity,
     output_mode: OutputMode,
-) -> Vec<String> {
+) -> (Vec<String>, Option<String>) {
     let has_unresolved = verification_results.iter().any(|r| {
         matches!(
             r,
@@ -581,10 +586,10 @@ fn write_unresolved_tests(
         )
     });
     let Some(pf) = parsed_file else {
-        return Vec::new();
+        return (Vec::new(), None);
     };
     if !has_unresolved {
-        return Vec::new();
+        return (Vec::new(), None);
     }
 
     let mut test_gen = assura_types::TestGenerator::new();
@@ -626,33 +631,38 @@ fn write_unresolved_tests(
         }
     }
     let tests = test_gen.generate_all();
-    let mut written = Vec::new();
-    if !tests.is_empty() {
-        let tests_dir = out_dir.join("tests");
-        let test_file = tests_dir.join("generated_tests.rs");
-        let mut content = String::from(
-            "// Auto-generated tests (SMT verification returned timeout/unknown)\nuse proptest::prelude::*;\n\n",
-        );
-        for t in &tests {
-            content.push_str(&t.body);
-            content.push_str("\n\n");
-        }
-        if let Err(err) = fs::create_dir_all(&tests_dir) {
-            eprintln!("Error: cannot create {}: {err}", tests_dir.display());
-        } else if let Err(err) = fs::write(&test_file, &content) {
-            eprintln!("Error: cannot write {}: {err}", test_file.display());
-        } else {
-            written.push(test_file.display().to_string());
-            if human_speak(output_mode, verbosity) {
-                println!(
-                    "  wrote {} ({} tests for unresolved contracts)",
-                    test_file.display(),
-                    tests.len()
-                );
-            }
-        }
+    if tests.is_empty() {
+        return (Vec::new(), None);
     }
-    written
+    let mut written = Vec::new();
+    let tests_dir = out_dir.join("tests");
+    let test_file = tests_dir.join("generated_tests.rs");
+    let mut content = String::from(
+        "// Auto-generated tests (SMT verification returned timeout/unknown)\nuse proptest::prelude::*;\n\n",
+    );
+    for t in &tests {
+        content.push_str(&t.body);
+        content.push_str("\n\n");
+    }
+    if let Err(err) = fs::create_dir_all(&tests_dir) {
+        let message = format!("cannot create {}: {err}", tests_dir.display());
+        eprintln!("Error: {message}");
+        return (written, Some(message));
+    }
+    if let Err(err) = fs::write(&test_file, &content) {
+        let message = format!("cannot write {}: {err}", test_file.display());
+        eprintln!("Error: {message}");
+        return (written, Some(message));
+    }
+    written.push(test_file.display().to_string());
+    if human_speak(output_mode, verbosity) {
+        println!(
+            "  wrote {} ({} tests for unresolved contracts)",
+            test_file.display(),
+            tests.len()
+        );
+    }
+    (written, None)
 }
 
 /// Run `cargo build` on the generated project and report results.
@@ -2517,7 +2527,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (typed, parsed) = safe_division_compile();
         let results = [unknown_ensures()];
-        let written = write_unresolved_tests(
+        let (written, err) = write_unresolved_tests(
             dir.path(),
             &results,
             Some(&parsed),
@@ -2525,6 +2535,7 @@ mod tests {
             Verbosity::Quiet,
             OutputMode::Json,
         );
+        assert!(err.is_none());
         assert_eq!(written.len(), 1);
         let written_path = Path::new(&written[0]);
         assert_eq!(
@@ -2546,7 +2557,7 @@ mod tests {
         fs::write(&blocker, b"regular file").unwrap();
         let (typed, parsed) = safe_division_compile();
         let results = [unknown_ensures()];
-        let written = write_unresolved_tests(
+        let (written, err) = write_unresolved_tests(
             &blocker,
             &results,
             Some(&parsed),
@@ -2555,6 +2566,11 @@ mod tests {
             OutputMode::Json,
         );
         assert_eq!(written.len(), 0);
+        let message = err.expect("create failure should return an error");
+        assert!(
+            message.contains("cannot create"),
+            "expected cannot create, got: {message}"
+        );
         assert!(!blocker.join("tests").join("generated_tests.rs").exists());
     }
 }
