@@ -3,6 +3,16 @@
 All notable changes to Assura are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.9.2](https://github.com/assura-lang/assura/compare/v0.9.1...v0.9.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **cli:** raise the MSRV to 1.91 and analyze Rust with CodeQL ([#1847](https://github.com/assura-lang/assura/issues/1847)) ([4df840a](https://github.com/assura-lang/assura/commit/4df840adbeb5a639367de1ed622f1ceab5cf9c95))
+* retry Z3 downloads and report a failed test write ([#1850](https://github.com/assura-lang/assura/issues/1850)) ([c4afed3](https://github.com/assura-lang/assura/commit/c4afed3f09bdddd2ddb470a81de7228df0ae3224))
+* **smt:** pin the CVC5 prebuilt to solver 1.4.2 ([#1834](https://github.com/assura-lang/assura/issues/1834)) ([e9908c7](https://github.com/assura-lang/assura/commit/e9908c74eb3303a73b402cbea9e435ca6791f97e))
+* **smt:** upgrade z3 to 0.25.2 for RUSTSEC-2026-0725 ([#1843](https://github.com/assura-lang/assura/issues/1843)) ([5ab4fd3](https://github.com/assura-lang/assura/commit/5ab4fd386382a5e5ad131e562121c4a2e72102d2))
+
 ## [0.9.1](https://github.com/assura-lang/assura/compare/v0.9.0...v0.9.1) (2026-12-12)
 
 
