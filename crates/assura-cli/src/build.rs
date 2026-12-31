@@ -629,7 +629,6 @@ fn write_unresolved_tests(
     let mut written = Vec::new();
     if !tests.is_empty() {
         let tests_dir = out_dir.join("tests");
-        fs::create_dir_all(&tests_dir).ok();
         let test_file = tests_dir.join("generated_tests.rs");
         let mut content = String::from(
             "// Auto-generated tests (SMT verification returned timeout/unknown)\nuse proptest::prelude::*;\n\n",
@@ -638,7 +637,11 @@ fn write_unresolved_tests(
             content.push_str(&t.body);
             content.push_str("\n\n");
         }
-        if fs::write(&test_file, &content).is_ok() {
+        if let Err(err) = fs::create_dir_all(&tests_dir) {
+            eprintln!("Error: cannot create {}: {err}", tests_dir.display());
+        } else if let Err(err) = fs::write(&test_file, &content) {
+            eprintln!("Error: cannot write {}: {err}", test_file.display());
+        } else {
             written.push(test_file.display().to_string());
             if human_speak(output_mode, verbosity) {
                 println!(
