@@ -26,7 +26,7 @@ assura check-rust demos/check-rust/ok
 
 ## 1. Install
 
-**Preferred (crates.io):** requires Rust 1.88+ (edition 2024). Z3 is
+**Preferred (crates.io):** requires Rust 1.91+ (edition 2024). Z3 is
 pulled in automatically for verification builds.
 
 ```bash
@@ -70,7 +70,7 @@ If you only want to see a check result before installing:
    ```
    The workspace has three binaries, so `cargo run` needs `--bin assura`.
    The same form works on any machine that already has
-   Rust 1.88+ and a built workspace. `libz3-dev` (or the `z3` crate's
+   Rust 1.91+ and a built workspace. `libz3-dev` (or the `z3` crate's
    prebuilt download) is required to compile. The prebuilt library is
    cached under `~/.cache/z3-sys`. Set `Z3_SYS_CACHE_DIR` to put it
    somewhere else. The first build after an upgrade downloads it once.

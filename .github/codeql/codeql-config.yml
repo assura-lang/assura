@@ -1,0 +1,3 @@
+name: Assura
+paths-ignore:
+  - third_party
